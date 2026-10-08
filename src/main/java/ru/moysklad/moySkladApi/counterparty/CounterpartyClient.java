@@ -13,15 +13,8 @@ import java.util.UUID;
 public class CounterpartyClient {
     private final RestClient restClient;
 
-    public CounterpartyClient(RestClient.Builder builder,
-                              @Value("${moysklad.token}") String bearerToken) {
-        this.restClient = builder
-                .baseUrl("https://api.moysklad.ru/api/remap/1.2")
-                .requestInterceptor((request, body, execution) -> {
-                    request.getHeaders().setBearerAuth(bearerToken);
-                    return execution.execute(request, body);
-                })
-                .build();
+    public CounterpartyClient(RestClient moySkladRestClient) {
+        this.restClient = moySkladRestClient;
     }
 
     public List<MoySkladApiCounterPartyDto> getAll() {
