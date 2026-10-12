@@ -12,17 +12,8 @@ import java.util.UUID;
 public class OrganizationClient {
     private final RestClient restClient;
 
-    public OrganizationClient(RestClient.Builder builder,
-                              @Value("${moysklad.token}") String bearerToken) {
-        String moySkladApiBaseUrl = "https://api.moysklad.ru/api/remap/1.2";
-        this.restClient = builder
-                .baseUrl(moySkladApiBaseUrl)
-                .requestInterceptor((request, body, execution) -> {
-                    request.getHeaders().setBearerAuth(bearerToken);
-                    return execution.execute(request, body);
-                })
-                .build();
-
+    public OrganizationClient(RestClient moySkladRestClient) {
+        this.restClient = moySkladRestClient;
     }
 
     public List<MoySkladApiOrganizationDto>  getAllOrganizations() {

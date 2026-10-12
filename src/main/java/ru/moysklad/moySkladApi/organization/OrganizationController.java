@@ -2,10 +2,14 @@ package ru.moysklad.moySkladApi.organization;
 
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
+@RequestMapping("/api/organizations")
 public class OrganizationController {
 
     private final OrganizationService organizationService;
@@ -14,8 +18,13 @@ public class OrganizationController {
         this.organizationService = srv;
     }
 
-    @GetMapping("/api/organizations")
+    @GetMapping()
     public List<OrganizationResponse> getAll() {
         return organizationService.getAll();
+    }
+
+    @GetMapping("/{id}")
+    public OrganizationResponse getById(@PathVariable UUID id) {
+        return organizationService.getById(id);
     }
 }
