@@ -27,7 +27,7 @@ public class CounterpartyService {
         return toResponse(counterpartyClient.create(toApiRequest(request)));
     }
 
-    public CounterpartyResponse update(UUID id, CounterpartyRequest request) {
+    public CounterpartyResponse update(UUID id, CounterpartyUpdateRequest request) {
         return toResponse(counterpartyClient.update(id, toApiRequest(request)));
     }
 
@@ -35,8 +35,8 @@ public class CounterpartyService {
         counterpartyClient.delete(id);
     }
 
-    private MoySkladApiCounterPartyRequest toApiRequest(CounterpartyRequest request) {
-        return new MoySkladApiCounterPartyRequest(
+    private MoySkladApiCounterpartyRequest toApiRequest(CounterpartyUpdateRequest request) {
+        return new MoySkladApiCounterpartyRequest(
                 request.name(),
                 request.companyType(),
                 request.legalTitle(),
@@ -49,7 +49,21 @@ public class CounterpartyService {
         );
     }
 
-    private CounterpartyResponse toResponse(MoySkladApiCounterPartyDto dto) {
+    private MoySkladApiCounterpartyRequest toApiRequest(CounterpartyRequest request) {
+        return new MoySkladApiCounterpartyRequest(
+                request.name(),
+                request.companyType(),
+                request.legalTitle(),
+                request.legalAddress(),
+                request.inn(),
+                request.kpp(),
+                request.email(),
+                request.phone(),
+                request.description()
+        );
+    }
+
+    private CounterpartyResponse toResponse(MoySkladApiCounterpartyDto dto) {
         return new CounterpartyResponse(
                 dto.id(),
                 dto.name(),

@@ -10,12 +10,15 @@ public class RestClientConfig {
 
     @Bean
     public RestClient moySkladRestClient(RestClient.Builder builder,
-                                         @Value("${moysklad.token") String bearerToken) {
+                                         @Value("${moysklad.apiToken}") String bearerToken,
+                                         @Value("${moysklad.apiBaseUrl}") String apiBaseUrl) {
 
-        final String moySkladApiBaseUrl = "https://api.moysklad.ru/api/remap/1.2";
         return builder
-                .baseUrl(moySkladApiBaseUrl)
-                .defaultHeaders(h ->h.setBearerAuth(bearerToken))
+                .baseUrl(apiBaseUrl)
+                .requestInterceptor((request, body, execution) -> {
+                    request.getHeaders().setBearerAuth(bearerToken);
+                    return execution.execute(request, body);
+                })
                 .build();
     }
 }

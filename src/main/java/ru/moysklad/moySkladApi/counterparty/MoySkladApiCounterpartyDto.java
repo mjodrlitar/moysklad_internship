@@ -3,12 +3,13 @@ package ru.moysklad.moySkladApi.counterparty;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.validation.constraints.NotBlank;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record MoySkladApiCounterPartyDto(
+public record MoySkladApiCounterpartyDto(
     UUID id,
     UUID accountId,
     Boolean shared,
@@ -16,6 +17,7 @@ public record MoySkladApiCounterPartyDto(
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss.SSS")
     LocalDateTime updated,
 
+    @NotBlank
     String name,
     String externalCode,
     Boolean archived,

@@ -1,6 +1,5 @@
 package ru.moysklad.moySkladApi.counterparty;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,35 +16,35 @@ public class CounterpartyClient {
         this.restClient = moySkladRestClient;
     }
 
-    public List<MoySkladApiCounterPartyDto> getAll() {
-        MoySkladListResponse<MoySkladApiCounterPartyDto> response = restClient.get()
+    public List<MoySkladApiCounterpartyDto> getAll() {
+        MoySkladListResponse<MoySkladApiCounterpartyDto> response = restClient.get()
                 .uri("/entity/counterparty")
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
         return response != null && response.rows() != null ? response.rows() : List.of();
     }
 
-    public MoySkladApiCounterPartyDto getById(UUID id) {
+    public MoySkladApiCounterpartyDto getById(UUID id) {
         return restClient.get()
                 .uri("/entity/counterparty/{id}", id)
                 .retrieve()
-                .body(MoySkladApiCounterPartyDto.class);
+                .body(MoySkladApiCounterpartyDto.class);
     }
 
-    public MoySkladApiCounterPartyDto create(MoySkladApiCounterPartyRequest request) {
+    public MoySkladApiCounterpartyDto create(MoySkladApiCounterpartyRequest request) {
         return restClient.post()
                 .uri("/entity/counterparty")
                 .body(request)
                 .retrieve()
-                .body(MoySkladApiCounterPartyDto.class);
+                .body(MoySkladApiCounterpartyDto.class);
     }
 
-    public MoySkladApiCounterPartyDto update(UUID id, MoySkladApiCounterPartyRequest request) {
+    public MoySkladApiCounterpartyDto update(UUID id, MoySkladApiCounterpartyRequest request) {
         return restClient.put()
                 .uri("/entity/counterparty/{id}", id)
                 .body(request)
                 .retrieve()
-                .body(MoySkladApiCounterPartyDto.class);
+                .body(MoySkladApiCounterpartyDto.class);
     }
 
     public void delete(UUID id) {
