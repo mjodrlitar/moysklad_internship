@@ -3,53 +3,56 @@ package ru.moysklad.moySkladApi.counterparty;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import ru.moysklad.moySkladApi.organization.MoySkladListResponse;
+import ru.moysklad.moySkladApi.counterparty.dto.MoySkladApiCounterpartyResponse;
+import ru.moysklad.moySkladApi.counterparty.dto.MoySkladApiCounterpartyRequest;
+import ru.moysklad.moySkladApi.organization.dto.MoySkladListResponse;
 
 import java.util.List;
 import java.util.UUID;
 
 @Component
 public class CounterpartyClient {
-    private final RestClient restClient;
+    private final RestClient moySkladClient;
+    String entityPath = "/entity/counterparty";
 
-    public CounterpartyClient(RestClient moySkladRestClient) {
-        this.restClient = moySkladRestClient;
+    public CounterpartyClient(RestClient r) {
+        this.moySkladClient = r;
     }
 
-    public List<MoySkladApiCounterpartyDto> getAll() {
-        MoySkladListResponse<MoySkladApiCounterpartyDto> response = restClient.get()
-                .uri("/entity/counterparty")
+    public List<MoySkladApiCounterpartyResponse> getAll() {
+        MoySkladListResponse<MoySkladApiCounterpartyResponse> response = moySkladClient.get()
+                .uri(entityPath)
                 .retrieve()
                 .body(new ParameterizedTypeReference<>() {});
         return response != null && response.rows() != null ? response.rows() : List.of();
     }
 
-    public MoySkladApiCounterpartyDto getById(UUID id) {
-        return restClient.get()
-                .uri("/entity/counterparty/{id}", id)
+    public MoySkladApiCounterpartyResponse getById(UUID id) {
+        return moySkladClient.get()
+                .uri(entityPath + "/{id}", id)
                 .retrieve()
-                .body(MoySkladApiCounterpartyDto.class);
+                .body(MoySkladApiCounterpartyResponse.class);
     }
 
-    public MoySkladApiCounterpartyDto create(MoySkladApiCounterpartyRequest request) {
-        return restClient.post()
-                .uri("/entity/counterparty")
+    public MoySkladApiCounterpartyResponse create(MoySkladApiCounterpartyRequest request) {
+        return moySkladClient.post()
+                .uri(entityPath)
                 .body(request)
                 .retrieve()
-                .body(MoySkladApiCounterpartyDto.class);
+                .body(MoySkladApiCounterpartyResponse.class);
     }
 
-    public MoySkladApiCounterpartyDto update(UUID id, MoySkladApiCounterpartyRequest request) {
-        return restClient.put()
-                .uri("/entity/counterparty/{id}", id)
+    public MoySkladApiCounterpartyResponse update(UUID id, MoySkladApiCounterpartyRequest request) {
+        return moySkladClient.put()
+                .uri(entityPath + "/{id}", id)
                 .body(request)
                 .retrieve()
-                .body(MoySkladApiCounterpartyDto.class);
+                .body(MoySkladApiCounterpartyResponse.class);
     }
 
     public void delete(UUID id) {
-        restClient.delete()
-                .uri("/entity/counterparty/{id}", id)
+        moySkladClient.delete()
+                .uri(entityPath + "/{id}", id)
                 .retrieve()
                 .toBodilessEntity();
     }

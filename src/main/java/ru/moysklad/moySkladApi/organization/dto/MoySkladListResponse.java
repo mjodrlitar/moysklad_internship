@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.organization;
+package ru.moysklad.moySkladApi.organization.dto;
 
 import java.util.List;
 

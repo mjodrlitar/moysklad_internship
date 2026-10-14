@@ -1,6 +1,8 @@
 package ru.moysklad.moySkladApi.organization;
 
 import org.springframework.stereotype.Service;
+import ru.moysklad.moySkladApi.organization.dto.MoySkladApiOrganizationRequest;
+import ru.moysklad.moySkladApi.organization.dto.OrganizationResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -23,7 +25,7 @@ public class OrganizationService {
         return toResponse(organizationClient.getOrganizationById(id));
     }
 
-    public OrganizationResponse toResponse(MoySkladApiOrganizationDto dto) {
+    public OrganizationResponse toResponse(MoySkladApiOrganizationRequest dto) {
         return new OrganizationResponse(
                 dto.id(),
                 dto.shared(),

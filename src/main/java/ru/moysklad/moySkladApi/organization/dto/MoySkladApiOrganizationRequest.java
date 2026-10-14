@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.organization;
+package ru.moysklad.moySkladApi.organization.dto;
 
 // describes a form of what we get when requesting MoySklad's API-Server
 
@@ -6,12 +6,11 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record MoySkladApiOrganizationDto(
+public record MoySkladApiOrganizationRequest(
     UUID id,
     UUID accountId,
     Boolean shared,
