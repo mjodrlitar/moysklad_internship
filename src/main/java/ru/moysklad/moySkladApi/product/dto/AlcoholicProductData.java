@@ -5,5 +5,4 @@ public record AlcoholicProductData(
     Integer type,
     Double strength,
     Double volume
-) {
-}
+) {}

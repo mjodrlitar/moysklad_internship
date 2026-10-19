@@ -3,10 +3,13 @@ package ru.moysklad.moySkladApi.product.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.data.annotation.Id;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 
 import java.math.BigDecimal;
@@ -32,6 +35,10 @@ import java.util.UUID;
     @JsonSubTypes.Type(value = MoySkladApiProductRequest.BundleRequest.class, name = "BUNDLE")
 })
 public abstract class MoySkladApiProductRequest {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    protected UUID id;
+
     @NotBlank
     protected String name;
 
@@ -124,14 +131,23 @@ public abstract class MoySkladApiProductRequest {
         }
     }
 
-    public record BundleComponentRequest(UUID productId, BigDecimal quantity) {
-    }
+    public record BundleComponentRequest(
+        AssortmentReference assortment,
+        BigDecimal quantity
+    ) {}
+
+    public record AssortmentReference(MetaReference meta) {}
+
+    public record MetaReference(
+        String href,
+        String type,
+        String mediaType
+    ) {}
 
     public record AlcoholicData(
         Boolean excise,
         Integer type,
         Double strength,
         Double volume
-    ) {
-    }
+    ) {}
 }

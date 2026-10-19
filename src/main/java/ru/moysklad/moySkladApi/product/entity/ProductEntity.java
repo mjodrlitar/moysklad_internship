@@ -13,7 +13,6 @@ import java.util.UUID;
 @Setter
 @Entity
 @Inheritance(strategy = InheritanceType.JOINED)
-@DiscriminatorColumn(name = "product_type")
 @Table(name = "products")
 public abstract class ProductEntity {
     @Id

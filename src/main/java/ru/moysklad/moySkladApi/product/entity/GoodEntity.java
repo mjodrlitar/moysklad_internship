@@ -9,7 +9,6 @@ import java.io.Serializable;
 @Getter
 @Setter
 @Entity
-@DiscriminatorValue("PRODUCT")
 @Table(name = "goods")
 public class GoodEntity extends ProductEntity{
     @Column(nullable = false)

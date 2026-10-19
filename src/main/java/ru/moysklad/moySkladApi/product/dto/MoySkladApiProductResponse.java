@@ -3,11 +3,10 @@ package ru.moysklad.moySkladApi.product.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
 import lombok.Setter;
+import ru.moysklad.moySkladApi.organization.dto.MoySkladListResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 @Setter
@@ -105,7 +104,7 @@ public abstract class MoySkladApiProductResponse {
 
     @Getter
     public static class BundleResponse extends MoySkladApiProductResponse {
-        private List<BundleComponentResponse> components = new ArrayList<>();
+        private MoySkladListResponse<BundleComponentResponse> components;
 
         public BundleResponse() {
             this.type = ProductType.BUNDLE;
@@ -115,17 +114,31 @@ public abstract class MoySkladApiProductResponse {
                              String externalCode, BigDecimal price, Boolean archived,
                              Boolean discountProhibited, Integer vat, Boolean vatEnabled,
                              Integer effectiveVat, Boolean effectiveVatEnabled,
-                             List<BundleComponentResponse> components) {
+                             MoySkladListResponse<BundleComponentResponse> components) {
             super(id, accountId, name, code, description, externalCode, ProductType.BUNDLE,
                 price, archived, discountProhibited, vat, vatEnabled, effectiveVat, effectiveVatEnabled);
-            this.components = components == null ? new ArrayList<>() : components;
+            this.components = components;
         }
 
-        public void setComponents(List<BundleComponentResponse> components) {
-            this.components = components == null ? new ArrayList<>() : components;
-        }
     }
 
-    public record BundleComponentResponse(UUID productId, BigDecimal quantity) {
-    }
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BundleComponentResponse(
+        AssortmentReference assortment,
+        BigDecimal quantity
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record AssortmentReference(
+        String id,
+        String name,
+        MetadataReference meta
+    ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record MetadataReference(
+        String href,
+        String type,
+        String mediaType
+    ) {}
 }

@@ -10,7 +10,6 @@ import java.util.List;
 @Getter
 @Setter
 @Entity
-@DiscriminatorValue("BUNDLE")
 @Table(name = "bundles")
 public class BundleEntity extends ProductEntity{
     @OneToMany(mappedBy = "bundle", cascade = CascadeType.ALL, orphanRemoval = true)

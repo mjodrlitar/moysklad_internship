@@ -1,6 +1,7 @@
 package ru.moysklad.moySkladApi.product.strategy;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
@@ -18,9 +19,14 @@ import java.util.List;
 @Component
 public class BundleProductStrategy extends AbstractProductStrategy {
     private final ProductRepository productRepository;
+    private final String moySkladApiBaseUrl;
 
-    public BundleProductStrategy(ProductRepository productRepository) {
+    public BundleProductStrategy(
+        ProductRepository productRepository,
+        @Value("${moysklad.apiBaseUrl}") String moySkladApiBaseUrl
+    ) {
         this.productRepository = productRepository;
+        this.moySkladApiBaseUrl = removeTrailingSlash(moySkladApiBaseUrl);
     }
 
     @Override
@@ -59,8 +65,16 @@ public class BundleProductStrategy extends AbstractProductStrategy {
                         "Bundle component product has not been synchronized to MoySklad: " + product.getId()
                     );
                 }
+                String entityType = assortmentEntityType(product.getType());
+                String href = moySkladApiBaseUrl + "/entity/" + entityType + "/" + product.getMoySkladId();
                 return new MoySkladApiProductRequest.BundleComponentRequest(
-                    product.getMoySkladId(),
+                    new MoySkladApiProductRequest.AssortmentReference(
+                        new MoySkladApiProductRequest.MetaReference(
+                            href,
+                            entityType,
+                            "application/json"
+                        )
+                    ),
                     component.getQuantity()
                 );
             })
@@ -107,6 +121,12 @@ public class BundleProductStrategy extends AbstractProductStrategy {
                     HttpStatus.BAD_REQUEST,
                     "Bundle component product does not exist: " + componentRequest.productId()
                 ));
+            if (product.getType() == ProductType.BUNDLE) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "A bundle can only contain a product or service: " + product.getId()
+                );
+            }
             if (product.getMoySkladId() == null || product.getAccountId() == null) {
                 throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -130,5 +150,21 @@ public class BundleProductStrategy extends AbstractProductStrategy {
             throw new IllegalArgumentException("BUNDLE type requires BundleRequest");
         }
         return bundleRequest;
+    }
+
+    private String assortmentEntityType(ProductType type) {
+        return switch (type) {
+            case PRODUCT -> "product";
+            case SERVICE -> "service";
+            case BUNDLE -> throw new IllegalArgumentException("A bundle cannot be a component of another bundle");
+        };
+    }
+
+    private String removeTrailingSlash(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 }
