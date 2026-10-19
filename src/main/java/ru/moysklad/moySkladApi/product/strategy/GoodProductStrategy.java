@@ -6,40 +6,29 @@ import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.GoodEntity;
-import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 
 @Component
-public class GoodProductStrategy extends AbstractProductStrategy {
+public class GoodProductStrategy extends AbstractProductStrategy<ProductRequest.GoodRequest, GoodEntity> {
     @Override
     public ProductType type() {
         return ProductType.PRODUCT;
     }
 
     @Override
-    public ProductEntity toEntity(ProductRequest request) {
-        ProductRequest.GoodRequest goodRequest = requireGoodRequest(request);
-        GoodEntity entity = new GoodEntity();
-        copyRequestFields(entity, request);
-        entity.setWeight(goodRequest.getWeight());
-        entity.setVolume(goodRequest.getVolume());
-        entity.setAlcoholic(toEntityAlcoholicData(goodRequest.getAlcoholic()));
-        return entity;
+    protected GoodEntity newEntity() {
+        return new GoodEntity();
     }
 
     @Override
-    public ProductEntity updateEntity(ProductEntity existing, ProductRequest request) {
-        requireMatchingType(existing, request);
-        ProductEntity updated = toEntity(request);
-        preserveLocalFields(updated, existing);
-        return updated;
+    protected void applySpecificFields(GoodEntity entity, ProductRequest.GoodRequest request) {
+        entity.setWeight(request.getWeight());
+        entity.setVolume(request.getVolume());
+        entity.setAlcoholic(toEntityAlcoholicData(request.getAlcoholic()));
     }
 
     @Override
-    public MoySkladApiProductRequest toMoySkladRequest(ProductEntity entity) {
-        if (!(entity instanceof GoodEntity good)) {
-            throw new IllegalArgumentException("PRODUCT type requires GoodEntity");
-        }
+    public MoySkladApiProductRequest toMoySkladRequest(GoodEntity good) {
         return new MoySkladApiProductRequest.GoodRequest(
             good.getName(),
             good.getCode(),
@@ -52,10 +41,7 @@ public class GoodProductStrategy extends AbstractProductStrategy {
     }
 
     @Override
-    public ProductResponse toResponse(ProductEntity entity) {
-        if (!(entity instanceof GoodEntity good)) {
-            throw new IllegalArgumentException("PRODUCT type requires GoodEntity");
-        }
+    public ProductResponse toResponse(GoodEntity good) {
         return new ProductResponse.GoodResponse(
             good.getId(),
             good.getName(),
@@ -109,11 +95,4 @@ public class GoodProductStrategy extends AbstractProductStrategy {
         );
     }
 
-    private ProductRequest.GoodRequest requireGoodRequest(ProductRequest request) {
-        if (!(request instanceof ProductRequest.GoodRequest goodRequest)
-            || request.getType() != ProductType.PRODUCT) {
-            throw new IllegalArgumentException("PRODUCT type requires GoodRequest");
-        }
-        return goodRequest;
-    }
 }

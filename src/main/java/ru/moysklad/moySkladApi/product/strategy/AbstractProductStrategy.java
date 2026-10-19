@@ -5,24 +5,40 @@ import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 
 // contains a common set of additional helpers. we could perform things without it,
 // but there would be a lot of code duplication in each ProductStrategy implementors, so we just keep it here
-abstract class AbstractProductStrategy implements ProductStrategy {
-    protected void copyRequestFields(ProductEntity entity, ProductRequest request) {
+abstract class AbstractProductStrategy<R extends ProductRequest, E extends ProductEntity>
+    implements ProductStrategy<R, E> {
+    @Override
+    public final E toEntity(R request) {
+        requireRequestType(request);
+        E entity = newEntity();
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    @Override
+    public final E updateEntity(E entity, R request) {
+        requireRequestType(request);
+        if (entity.getType() != type()) {
+            throw new IllegalArgumentException("Product entity type must match " + type());
+        }
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    private void applyRequest(E entity, R request) {
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         entity.setPrice(request.getPrice());
+        applySpecificFields(entity, request);
     }
 
-    protected void preserveLocalFields(ProductEntity updated, ProductEntity existing) {
-        updated.setId(existing.getId());
-        updated.setAccountId(existing.getAccountId());
-        updated.setMoySkladId(existing.getMoySkladId());
-        updated.setArchived(existing.getArchived());
-        updated.setCreated(existing.getCreated());
-    }
+    protected abstract E newEntity();
 
-    protected void requireMatchingType(ProductEntity entity, ProductRequest request) {
-        if (entity.getType() != type() || request.getType() != type()) {
-            throw new IllegalArgumentException("Product entity and request types must match " + type());
+    protected abstract void applySpecificFields(E entity, R request);
+
+    private void requireRequestType(R request) {
+        if (request == null || request.getType() != type()) {
+            throw new IllegalArgumentException("Product request type must match " + type());
         }
     }
 }

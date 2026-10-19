@@ -6,14 +6,14 @@ import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 
-public interface ProductStrategy {
+public interface ProductStrategy<R extends ProductRequest, E extends ProductEntity> {
     ProductType type();
 
-    ProductEntity toEntity(ProductRequest request);
+    E toEntity(R request);
 
-    ProductEntity updateEntity(ProductEntity existing, ProductRequest request);
+    E updateEntity(E existing, R request);
 
-    MoySkladApiProductRequest toMoySkladRequest(ProductEntity entity);
+    MoySkladApiProductRequest toMoySkladRequest(E entity);
 
-    ProductResponse toResponse(ProductEntity entity);
+    ProductResponse toResponse(E entity);
 }

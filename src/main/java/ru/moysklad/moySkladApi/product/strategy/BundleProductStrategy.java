@@ -17,7 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Component
-public class BundleProductStrategy extends AbstractProductStrategy {
+public class BundleProductStrategy
+    extends AbstractProductStrategy<ProductRequest.BundleRequest, BundleEntity> {
     private final ProductRepository productRepository;
     private final String moySkladApiBaseUrl;
 
@@ -35,28 +36,19 @@ public class BundleProductStrategy extends AbstractProductStrategy {
     }
 
     @Override
-    public ProductEntity toEntity(ProductRequest request) {
-        ProductRequest.BundleRequest bundleRequest = requireBundleRequest(request);
-        BundleEntity entity = new BundleEntity();
-        copyRequestFields(entity, request);
-        entity.setComponents(toComponents(entity, bundleRequest));
-        return entity;
+    protected BundleEntity newEntity() {
+        return new BundleEntity();
     }
 
     @Override
-    public ProductEntity updateEntity(ProductEntity existing, ProductRequest request) {
-        requireMatchingType(existing, request);
-        ProductEntity updated = toEntity(request);
-        preserveLocalFields(updated, existing);
-        return updated;
+    protected void applySpecificFields(BundleEntity entity, ProductRequest.BundleRequest request) {
+        List<BundleComponentEntity> components = toComponents(entity, request);
+        entity.getComponents().clear();
+        entity.getComponents().addAll(components);
     }
 
     @Override
-    public MoySkladApiProductRequest toMoySkladRequest(ProductEntity entity) {
-        if (!(entity instanceof BundleEntity bundle)) {
-            throw new IllegalArgumentException("BUNDLE type requires BundleEntity");
-        }
-
+    public MoySkladApiProductRequest toMoySkladRequest(BundleEntity bundle) {
         List<MoySkladApiProductRequest.BundleComponentRequest> components = bundle.getComponents().stream()
             .map(component -> {
                 ProductEntity product = component.getProduct();
@@ -90,10 +82,7 @@ public class BundleProductStrategy extends AbstractProductStrategy {
     }
 
     @Override
-    public ProductResponse toResponse(ProductEntity entity) {
-        if (!(entity instanceof BundleEntity bundle)) {
-            throw new IllegalArgumentException("BUNDLE type requires BundleEntity");
-        }
+    public ProductResponse toResponse(BundleEntity bundle) {
         List<ProductResponse.BundleComponentResponse> components = bundle.getComponents().stream()
             .map(component -> new ProductResponse.BundleComponentResponse(
                 component.getProduct().getId(),
@@ -142,14 +131,6 @@ public class BundleProductStrategy extends AbstractProductStrategy {
             components.add(component);
         }
         return components;
-    }
-
-    private ProductRequest.BundleRequest requireBundleRequest(ProductRequest request) {
-        if (!(request instanceof ProductRequest.BundleRequest bundleRequest)
-            || request.getType() != ProductType.BUNDLE) {
-            throw new IllegalArgumentException("BUNDLE type requires BundleRequest");
-        }
-        return bundleRequest;
     }
 
     private String assortmentEntityType(ProductType type) {

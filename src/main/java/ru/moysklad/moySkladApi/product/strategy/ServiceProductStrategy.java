@@ -4,38 +4,28 @@ import org.springframework.stereotype.Component;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
-import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
 
 @Component
-public class ServiceProductStrategy extends AbstractProductStrategy {
+public class ServiceProductStrategy
+    extends AbstractProductStrategy<ProductRequest.ServiceRequest, ServiceEntity> {
     @Override
     public ProductType type() {
         return ProductType.SERVICE;
     }
 
     @Override
-    public ProductEntity toEntity(ProductRequest request) {
-        requireServiceRequest(request);
-        ServiceEntity entity = new ServiceEntity();
-        copyRequestFields(entity, request);
-        return entity;
+    protected ServiceEntity newEntity() {
+        return new ServiceEntity();
     }
 
     @Override
-    public ProductEntity updateEntity(ProductEntity existing, ProductRequest request) {
-        requireMatchingType(existing, request);
-        ProductEntity updated = toEntity(request);
-        preserveLocalFields(updated, existing);
-        return updated;
+    protected void applySpecificFields(ServiceEntity entity, ProductRequest.ServiceRequest request) {
     }
 
     @Override
-    public MoySkladApiProductRequest toMoySkladRequest(ProductEntity entity) {
-        if (!(entity instanceof ServiceEntity service)) {
-            throw new IllegalArgumentException("SERVICE type requires ServiceEntity");
-        }
+    public MoySkladApiProductRequest toMoySkladRequest(ServiceEntity service) {
         return new MoySkladApiProductRequest.ServiceRequest(
             service.getName(),
             service.getCode(),
@@ -45,22 +35,12 @@ public class ServiceProductStrategy extends AbstractProductStrategy {
     }
 
     @Override
-    public ProductResponse toResponse(ProductEntity entity) {
-        if (!(entity instanceof ServiceEntity service)) {
-            throw new IllegalArgumentException("SERVICE type requires ServiceEntity");
-        }
+    public ProductResponse toResponse(ServiceEntity service) {
         return new ProductResponse.ServiceResponse(
             service.getId(),
             service.getName(),
             service.getDescription(),
             service.getPrice()
         );
-    }
-
-    private void requireServiceRequest(ProductRequest request) {
-        if (!(request instanceof ProductRequest.ServiceRequest)
-            || request.getType() != ProductType.SERVICE) {
-            throw new IllegalArgumentException("SERVICE type requires ServiceRequest");
-        }
     }
 }
