@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.counterparty;
+package ru.moysklad.moySkladApi.counterparty.dto;
 
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record MoySkladApiCounterpartyDto(
+public record MoySkladApiCounterpartyResponse(
     UUID id,
     UUID accountId,
     Boolean shared,
@@ -19,6 +19,7 @@ public record MoySkladApiCounterpartyDto(
 
     @NotBlank
     String name,
+
     String externalCode,
     Boolean archived,
 
