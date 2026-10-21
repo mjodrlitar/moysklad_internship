@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.organization.dto;
+package ru.moysklad.moySkladApi.organization;
 
 // what data a client can retrieve from the server via its controller
 

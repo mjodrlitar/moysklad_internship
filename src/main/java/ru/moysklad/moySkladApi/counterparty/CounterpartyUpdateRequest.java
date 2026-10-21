@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.counterparty.dto;
+package ru.moysklad.moySkladApi.counterparty;
 
 import jakarta.validation.constraints.Email;
 
@@ -9,10 +9,8 @@ public record CounterpartyUpdateRequest(
         String legalAddress,
         String inn,
         String kpp,
-
         @Email
         String email,
-
         String phone,
         String description
 ) {}

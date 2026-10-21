@@ -1,4 +1,4 @@
-package ru.moysklad.moySkladApi.counterparty.dto;
+package ru.moysklad.moySkladApi.counterparty;
 
 import java.util.UUID;
 
