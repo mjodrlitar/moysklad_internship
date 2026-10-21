@@ -1,34 +1,33 @@
 package ru.moysklad.moySkladApi.organization;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import ru.moysklad.moySkladApi.organization.dto.MoySkladApiOrganizationRequest;
-import ru.moysklad.moySkladApi.organization.dto.MoySkladListResponse;
 
 import java.util.List;
 import java.util.UUID;
 
 @Component
 public class OrganizationClient {
-    private final RestClient moySkladClient;
-    String entityPath = "/entity/organization";
+    private final RestClient restClient;
 
-    public OrganizationClient(RestClient r) { this.moySkladClient = r; }
+    public OrganizationClient(RestClient moySkladRestClient) {
+        this.restClient = moySkladRestClient;
+    }
 
-    public List<MoySkladApiOrganizationRequest>  getAllOrganizations() {
-
-        MoySkladListResponse<MoySkladApiOrganizationRequest> response = moySkladClient.get()
-                .uri(entityPath)
+    public List<MoySkladApiOrganizationDto>  getAllOrganizations() {
+        MoySkladListResponse<MoySkladApiOrganizationDto> response = restClient.get()
+                .uri("/entity/organization")
                 .retrieve()
-                .body(new ParameterizedTypeReference<MoySkladListResponse<MoySkladApiOrganizationRequest>>() {});
+                .body(new ParameterizedTypeReference<MoySkladListResponse<MoySkladApiOrganizationDto>>() {});
         return response != null && response.rows() != null ? response.rows() : List.of();
     }
 
-    public MoySkladApiOrganizationRequest getOrganizationById(UUID id) {
-        return moySkladClient.get()
-                .uri(entityPath +"/{id}", id)
+    public MoySkladApiOrganizationDto getOrganizationById(UUID id) {
+        return restClient.get()
+                .uri("/entity/organization/{id}", id)
                 .retrieve()
-                .body(MoySkladApiOrganizationRequest.class);
+                .body(MoySkladApiOrganizationDto.class);
     }
 }

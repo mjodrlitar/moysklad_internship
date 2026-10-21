@@ -1,7 +1,6 @@
 package ru.moysklad.moySkladApi.counterparty;
 
 import org.springframework.stereotype.Service;
-import ru.moysklad.moySkladApi.counterparty.dto.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -64,7 +63,7 @@ public class CounterpartyService {
         );
     }
 
-    private CounterpartyResponse toResponse(MoySkladApiCounterpartyResponse dto) {
+    private CounterpartyResponse toResponse(MoySkladApiCounterpartyDto dto) {
         return new CounterpartyResponse(
                 dto.id(),
                 dto.name(),
