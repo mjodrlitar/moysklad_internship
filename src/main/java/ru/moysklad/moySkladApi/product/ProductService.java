@@ -8,15 +8,9 @@ import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
-import ru.moysklad.moySkladApi.product.entity.BundleEntity;
-import ru.moysklad.moySkladApi.product.entity.GoodEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductEntity;
-import ru.moysklad.moySkladApi.product.entity.ProductType;
-import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
 import ru.moysklad.moySkladApi.product.repo.ProductRepository;
-import ru.moysklad.moySkladApi.product.strategy.BundleProductStrategy;
-import ru.moysklad.moySkladApi.product.strategy.GoodProductStrategy;
-import ru.moysklad.moySkladApi.product.strategy.ServiceProductStrategy;
+import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
 
 import java.util.List;
 import java.util.Objects;
@@ -26,22 +20,16 @@ import java.util.UUID;
 public class ProductService {
     private final ProductRepository productRepository;
     private final ProductClient productClient;
-    private final GoodProductStrategy goodProductStrategy;
-    private final ServiceProductStrategy serviceProductStrategy;
-    private final BundleProductStrategy bundleProductStrategy;
+    private final ProductStrategyDispatcher strategyDispatcher;
 
     public ProductService(
         ProductRepository productRepository,
         ProductClient productClient,
-        GoodProductStrategy goodProductStrategy,
-        ServiceProductStrategy serviceProductStrategy,
-        BundleProductStrategy bundleProductStrategy
+        ProductStrategyDispatcher strategyDispatcher
     ) {
         this.productRepository = productRepository;
         this.productClient = productClient;
-        this.goodProductStrategy = goodProductStrategy;
-        this.serviceProductStrategy = serviceProductStrategy;
-        this.bundleProductStrategy = bundleProductStrategy;
+        this.strategyDispatcher = strategyDispatcher;
     }
 
     @Transactional(readOnly = true)
@@ -117,86 +105,19 @@ public class ProductService {
     }
 
     private ProductEntity toEntity(ProductRequest request) {
-        return switch (request) {
-            case ProductRequest.GoodRequest goodRequest -> {
-                requireRequestType(goodRequest, ProductType.PRODUCT);
-                yield goodProductStrategy.toEntity(goodRequest);
-            }
-            case ProductRequest.ServiceRequest serviceRequest -> {
-                requireRequestType(serviceRequest, ProductType.SERVICE);
-                yield serviceProductStrategy.toEntity(serviceRequest);
-            }
-            case ProductRequest.BundleRequest bundleRequest -> {
-                requireRequestType(bundleRequest, ProductType.BUNDLE);
-                yield bundleProductStrategy.toEntity(bundleRequest);
-            }
-            default -> throw new IllegalArgumentException(
-                "Unsupported product request type: " + request.getClass().getName()
-            );
-        };
+        return strategyDispatcher.toEntity(request);
     }
 
     private ProductEntity updateEntity(ProductEntity entity, ProductRequest request) {
-        return switch (entity) {
-            case GoodEntity good -> switch (request) {
-                case ProductRequest.GoodRequest goodRequest ->
-                    goodProductStrategy.updateEntity(good, goodRequest);
-                default -> throw incompatibleRequest(entity, request);
-            };
-            case ServiceEntity service -> switch (request) {
-                case ProductRequest.ServiceRequest serviceRequest ->
-                    serviceProductStrategy.updateEntity(service, serviceRequest);
-                default -> throw incompatibleRequest(entity, request);
-            };
-            case BundleEntity bundle -> switch (request) {
-                case ProductRequest.BundleRequest bundleRequest ->
-                    bundleProductStrategy.updateEntity(bundle, bundleRequest);
-                default -> throw incompatibleRequest(entity, request);
-            };
-            default -> throw new IllegalArgumentException(
-                "Unsupported product entity type: " + entity.getClass().getName()
-            );
-        };
+        return strategyDispatcher.updateEntity(entity, request);
     }
 
-    //basically there are two strategy dispatchers: one for request-to-local flow and
-    //the second one is for local-to-response flow type
     private MoySkladApiProductRequest toMoySkladRequest(ProductEntity entity) {
-        return switch (entity) {
-            case GoodEntity good -> goodProductStrategy.toMoySkladRequest(good);
-            case ServiceEntity service -> serviceProductStrategy.toMoySkladRequest(service);
-            case BundleEntity bundle -> bundleProductStrategy.toMoySkladRequest(bundle);
-            default -> throw new IllegalArgumentException(
-                "Unsupported product entity type: " + entity.getClass().getName()
-            );
-        };
+        return strategyDispatcher.toMoySkladRequest(entity);
     }
 
     private ProductResponse toResponse(ProductEntity entity) {
-        return switch (entity) {
-            case GoodEntity good -> goodProductStrategy.toResponse(good);
-            case ServiceEntity service -> serviceProductStrategy.toResponse(service);
-            case BundleEntity bundle -> bundleProductStrategy.toResponse(bundle);
-            default -> throw new IllegalArgumentException(
-                "Unsupported product entity type: " + entity.getClass().getName()
-            );
-        };
-    }
-
-    private void requireRequestType(ProductRequest request, ProductType expectedType) {
-        if (request.getType() != expectedType) {
-            throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "Request type does not match its product subtype"
-            );
-        }
-    }
-
-    private ResponseStatusException incompatibleRequest(ProductEntity entity, ProductRequest request) {
-        return new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Request subtype does not match product entity type " + entity.getType()
-        );
+        return strategyDispatcher.toResponse(entity);
     }
 
     private MoySkladApiProductResponse requireMoySkladResponse(MoySkladApiProductResponse response) {
