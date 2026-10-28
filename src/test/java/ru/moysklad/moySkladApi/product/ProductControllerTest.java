@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -118,6 +119,58 @@ class ProductControllerTest {
                 .content(request))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.violations[0].fieldName").value("name"));
+    }
+
+    @Test
+    void createRejectsMalformedJson() throws Exception {
+        mockMvc.perform(post("/api/products")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Bad Request"))
+            .andExpect(jsonPath("$.detail").value(
+                "The request body could not be read. Please check the JSON format and field values."
+            ));
+    }
+
+    @Test
+    void getByIdRejectsInvalidUuid() throws Exception {
+        mockMvc.perform(get("/api/products/not-a-uuid"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Bad Request"))
+            .andExpect(jsonPath("$.detail").value("Parameter 'id' has an invalid format or value."));
+    }
+
+    @Test
+    void createMapsInvalidArgumentToBadRequest() throws Exception {
+        when(productService.create(any())).thenThrow(new IllegalArgumentException("Invalid product"));
+
+        mockMvc.perform(post("/api/products")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new ProductRequest.ServiceRequest("Delivery", null, BigDecimal.TEN)
+                )))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Bad Request"))
+            .andExpect(jsonPath("$.detail").value(
+                "One or more request values are invalid. Please check the submitted data."
+            ));
+    }
+
+    @Test
+    void createMapsDataIntegrityViolationToConflict() throws Exception {
+        when(productService.create(any())).thenThrow(new DataIntegrityViolationException("Duplicate product"));
+
+        mockMvc.perform(post("/api/products")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                    new ProductRequest.ServiceRequest("Delivery", null, BigDecimal.TEN)
+                )))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.title").value("Conflict"))
+            .andExpect(jsonPath("$.detail").value(
+                "The data could not be saved because it conflicts with an existing record or constraint."
+            ));
     }
 
     @Test

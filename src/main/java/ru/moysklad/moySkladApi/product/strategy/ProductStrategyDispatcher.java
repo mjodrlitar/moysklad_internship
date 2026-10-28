@@ -17,6 +17,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+// if i've done everything correctly, we won't change any code here in the future,
+// except for adding new product types.
+// all the logic should be kept in the strategy implementations
+
+
 @Component
 public class ProductStrategyDispatcher {
     private final GoodProductStrategy goodProductStrategy;
