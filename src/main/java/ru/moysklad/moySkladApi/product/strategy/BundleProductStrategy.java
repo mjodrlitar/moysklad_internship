@@ -11,7 +11,9 @@ import ru.moysklad.moySkladApi.product.entity.BundleComponentEntity;
 import ru.moysklad.moySkladApi.product.entity.BundleEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
-import ru.moysklad.moySkladApi.product.repo.ProductRepository;
+import ru.moysklad.moySkladApi.product.repo.BundleRepository;
+import ru.moysklad.moySkladApi.product.repo.GoodRepository;
+import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,14 +21,19 @@ import java.util.List;
 @Component
 public class BundleProductStrategy
     extends AbstractProductStrategy<ProductRequest.BundleRequest, BundleEntity> {
-    private final ProductRepository productRepository;
+    private final GoodRepository goodRepository;
+    private final ServiceRepository serviceRepository;
     private final String moySkladApiBaseUrl;
 
     public BundleProductStrategy(
-        ProductRepository productRepository,
+        BundleRepository bundleRepository,
+        GoodRepository goodRepository,
+        ServiceRepository serviceRepository,
         @Value("${moysklad.apiBaseUrl}") String moySkladApiBaseUrl
     ) {
-        this.productRepository = productRepository;
+        super(bundleRepository);
+        this.goodRepository = goodRepository;
+        this.serviceRepository = serviceRepository;
         this.moySkladApiBaseUrl = removeTrailingSlash(moySkladApiBaseUrl);
     }
 
@@ -105,7 +112,12 @@ public class BundleProductStrategy
     ) {
         List<BundleComponentEntity> components = new ArrayList<>();
         for (ProductRequest.BundleComponentRequest componentRequest : request.getComponents()) {
-            ProductEntity product = productRepository.findById(componentRequest.productId())
+            ProductEntity product = goodRepository.findById(componentRequest.productId())
+                .<ProductEntity>map(entity -> entity)
+                .or(() -> serviceRepository.findById(componentRequest.productId())
+                    .<ProductEntity>map(entity -> entity))
+                .or(() -> super.findById(componentRequest.productId())
+                    .<ProductEntity>map(entity -> entity))
                 .orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Bundle component product does not exist: " + componentRequest.productId()

@@ -7,9 +7,14 @@ import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.GoodEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
+import ru.moysklad.moySkladApi.product.repo.GoodRepository;
 
 @Component
 public class GoodProductStrategy extends AbstractProductStrategy<ProductRequest.GoodRequest, GoodEntity> {
+    public GoodProductStrategy(GoodRepository repository) {
+        super(repository);
+    }
+
     @Override
     public ProductType type() {
         return ProductType.PRODUCT;

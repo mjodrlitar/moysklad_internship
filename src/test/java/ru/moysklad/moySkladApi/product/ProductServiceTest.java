@@ -11,8 +11,9 @@ import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
+import ru.moysklad.moySkladApi.product.entity.BundleEntity;
+import ru.moysklad.moySkladApi.product.entity.GoodEntity;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
-import ru.moysklad.moySkladApi.product.repo.ProductRepository;
 import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
 
 import java.math.BigDecimal;
@@ -32,8 +33,6 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
     @Mock
-    private ProductRepository productRepository;
-    @Mock
     private ProductClient productClient;
     @Mock
     private ProductStrategyDispatcher strategyDispatcher;
@@ -43,15 +42,21 @@ class ProductServiceTest {
 
     @Test
     void getAllMapsRepositoryProductsToResponses() {
+        GoodEntity good = new GoodEntity();
         ServiceEntity service = new ServiceEntity();
+        BundleEntity bundle = new BundleEntity();
         ProductResponse response = serviceResponse(UUID.randomUUID(), "Delivery");
-        when(productRepository.findAll()).thenReturn(List.of(service));
+        when(strategyDispatcher.findAll()).thenReturn(List.of(good, service, bundle));
+        when(strategyDispatcher.toResponse(good)).thenReturn(response);
         when(strategyDispatcher.toResponse(service)).thenReturn(response);
+        when(strategyDispatcher.toResponse(bundle)).thenReturn(response);
 
         List<ProductResponse> result = productService.getAll();
 
-        assertEquals(List.of(response), result);
+        assertEquals(List.of(response, response, response), result);
+        verify(strategyDispatcher).toResponse(good);
         verify(strategyDispatcher).toResponse(service);
+        verify(strategyDispatcher).toResponse(bundle);
         verifyNoInteractions(productClient);
     }
 
@@ -60,7 +65,7 @@ class ProductServiceTest {
         UUID id = UUID.randomUUID();
         ServiceEntity service = serviceEntity(id, null);
         ProductResponse response = serviceResponse(id, "Delivery");
-        when(productRepository.findById(id)).thenReturn(Optional.of(service));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(service));
         when(strategyDispatcher.toResponse(service)).thenReturn(response);
 
         ProductResponse result = productService.getById(id);
@@ -72,7 +77,7 @@ class ProductServiceTest {
     @Test
     void getByIdThrowsNotFoundWhenProductDoesNotExist() {
         UUID id = UUID.randomUUID();
-        when(productRepository.findById(id)).thenReturn(Optional.empty());
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
             ResponseStatusException.class,
@@ -80,7 +85,8 @@ class ProductServiceTest {
         );
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
-        verifyNoInteractions(productClient, strategyDispatcher);
+        verifyNoInteractions(productClient);
+        verify(strategyDispatcher).findById(id);
     }
 
     @Test
@@ -96,7 +102,7 @@ class ProductServiceTest {
             upstreamResponse(moySkladId, accountId);
         ProductResponse response = serviceResponse(UUID.randomUUID(), "Delivery");
         when(strategyDispatcher.toEntity(request)).thenReturn(entity);
-        when(productRepository.save(entity)).thenReturn(entity);
+        when(strategyDispatcher.save(entity)).thenReturn(entity);
         when(strategyDispatcher.toMoySkladRequest(entity)).thenReturn(upstreamRequest);
         when(productClient.create(upstreamRequest)).thenReturn(upstreamResponse);
         when(strategyDispatcher.toResponse(entity)).thenReturn(response);
@@ -106,7 +112,7 @@ class ProductServiceTest {
         assertSame(response, result);
         assertEquals(moySkladId, entity.getMoySkladId());
         assertEquals(accountId, entity.getAccountId());
-        verify(productRepository, times(2)).save(entity);
+        verify(strategyDispatcher, times(2)).save(entity);
         verify(productClient).create(upstreamRequest);
         verify(strategyDispatcher).toResponse(entity);
     }
@@ -119,15 +125,15 @@ class ProductServiceTest {
         MoySkladApiProductRequest.ServiceRequest upstreamRequest =
             new MoySkladApiProductRequest.ServiceRequest("Delivery", null, "Delivery service", BigDecimal.TEN);
         when(strategyDispatcher.toEntity(request)).thenReturn(entity);
-        when(productRepository.save(entity)).thenReturn(entity);
+        when(strategyDispatcher.save(entity)).thenReturn(entity);
         when(strategyDispatcher.toMoySkladRequest(entity)).thenReturn(upstreamRequest);
         when(productClient.create(upstreamRequest)).thenReturn(null);
 
         assertThrows(IllegalStateException.class, () -> productService.create(request));
 
-        verify(productRepository).save(entity);
+        verify(strategyDispatcher).save(entity);
         verify(productClient).create(upstreamRequest);
-        verify(productRepository, never()).delete(entity);
+        verify(strategyDispatcher, never()).delete(entity);
         verify(strategyDispatcher).toEntity(request);
         verify(strategyDispatcher).toMoySkladRequest(entity);
     }
@@ -145,9 +151,9 @@ class ProductServiceTest {
         MoySkladApiProductResponse.ServiceResponse upstreamResponse =
             upstreamResponse(moySkladId, accountId);
         ProductResponse response = serviceResponse(id, "Delivery");
-        when(productRepository.findById(id)).thenReturn(Optional.of(entity));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(entity));
         when(strategyDispatcher.updateEntity(entity, request)).thenReturn(entity);
-        when(productRepository.save(entity)).thenReturn(entity);
+        when(strategyDispatcher.save(entity)).thenReturn(entity);
         when(strategyDispatcher.toMoySkladRequest(entity)).thenReturn(upstreamRequest);
         when(productClient.update(entity.getType(), moySkladId, upstreamRequest)).thenReturn(upstreamResponse);
         when(strategyDispatcher.toResponse(entity)).thenReturn(response);
@@ -158,7 +164,7 @@ class ProductServiceTest {
         assertEquals(accountId, entity.getAccountId());
         verify(strategyDispatcher).updateEntity(entity, request);
         verify(productClient).update(entity.getType(), moySkladId, upstreamRequest);
-        verify(productRepository, times(2)).save(entity);
+        verify(strategyDispatcher, times(2)).save(entity);
     }
 
     @Test
@@ -167,7 +173,7 @@ class ProductServiceTest {
         ServiceEntity entity = serviceEntity(id, UUID.randomUUID());
         ProductRequest.GoodRequest request =
             new ProductRequest.GoodRequest("Item", null, BigDecimal.TEN, 1.0, 1.0, null);
-        when(productRepository.findById(id)).thenReturn(Optional.of(entity));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(entity));
 
         ResponseStatusException exception = assertThrows(
             ResponseStatusException.class,
@@ -175,8 +181,9 @@ class ProductServiceTest {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
-        verify(productRepository, never()).save(entity);
-        verifyNoInteractions(productClient, strategyDispatcher);
+        verify(strategyDispatcher, never()).save(entity);
+        verifyNoInteractions(productClient);
+        verify(strategyDispatcher).findById(id);
     }
 
     @Test
@@ -185,7 +192,7 @@ class ProductServiceTest {
         ServiceEntity entity = serviceEntity(id, null);
         ProductRequest.ServiceRequest request =
             new ProductRequest.ServiceRequest("Delivery", "Updated description", BigDecimal.TEN);
-        when(productRepository.findById(id)).thenReturn(Optional.of(entity));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(entity));
 
         ResponseStatusException exception = assertThrows(
             ResponseStatusException.class,
@@ -193,8 +200,9 @@ class ProductServiceTest {
         );
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
-        verify(productRepository, never()).save(entity);
-        verifyNoInteractions(productClient, strategyDispatcher);
+        verify(strategyDispatcher, never()).save(entity);
+        verifyNoInteractions(productClient);
+        verify(strategyDispatcher).findById(id);
     }
 
     @Test
@@ -202,30 +210,30 @@ class ProductServiceTest {
         UUID id = UUID.randomUUID();
         UUID moySkladId = UUID.randomUUID();
         ServiceEntity entity = serviceEntity(id, moySkladId);
-        when(productRepository.findById(id)).thenReturn(Optional.of(entity));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(entity));
 
         productService.delete(id);
 
         verify(productClient).delete(entity.getType(), moySkladId);
-        verify(productRepository).delete(entity);
+        verify(strategyDispatcher).delete(entity);
     }
 
     @Test
     void deleteRemovesUnsynchronizedProductWithoutCallingMoySklad() {
         UUID id = UUID.randomUUID();
         ServiceEntity entity = serviceEntity(id, null);
-        when(productRepository.findById(id)).thenReturn(Optional.of(entity));
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.of(entity));
 
         productService.delete(id);
 
         verify(productClient, never()).delete(entity.getType(), null);
-        verify(productRepository).delete(entity);
+        verify(strategyDispatcher).delete(entity);
     }
 
     @Test
     void deleteThrowsNotFoundWhenProductDoesNotExist() {
         UUID id = UUID.randomUUID();
-        when(productRepository.findById(id)).thenReturn(Optional.empty());
+        when(strategyDispatcher.findById(id)).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
             ResponseStatusException.class,

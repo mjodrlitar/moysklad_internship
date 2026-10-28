@@ -12,6 +12,11 @@ import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 @Component
 public class ProductStrategyDispatcher {
     private final GoodProductStrategy goodProductStrategy;
@@ -101,6 +106,43 @@ public class ProductStrategyDispatcher {
                 "Unsupported product entity type: " + entity.getClass().getName()
             );
         };
+    }
+
+    public List<ProductEntity> findAll() {
+        List<ProductEntity> products = new ArrayList<>();
+        products.addAll(goodProductStrategy.findAll());
+        products.addAll(serviceProductStrategy.findAll());
+        products.addAll(bundleProductStrategy.findAll());
+        return products;
+    }
+
+    public Optional<ProductEntity> findById(UUID id) {
+        return goodProductStrategy.findById(id)
+            .<ProductEntity>map(entity -> entity)
+            .or(() -> serviceProductStrategy.findById(id).<ProductEntity>map(entity -> entity))
+            .or(() -> bundleProductStrategy.findById(id).<ProductEntity>map(entity -> entity));
+    }
+
+    public ProductEntity save(ProductEntity entity) {
+        return switch (entity) {
+            case GoodEntity good -> goodProductStrategy.save(good);
+            case ServiceEntity service -> serviceProductStrategy.save(service);
+            case BundleEntity bundle -> bundleProductStrategy.save(bundle);
+            default -> throw new IllegalArgumentException(
+                "Unsupported product entity type: " + entity.getClass().getName()
+            );
+        };
+    }
+
+    public void delete(ProductEntity entity) {
+        switch (entity) {
+            case GoodEntity good -> goodProductStrategy.delete(good);
+            case ServiceEntity service -> serviceProductStrategy.delete(service);
+            case BundleEntity bundle -> bundleProductStrategy.delete(bundle);
+            default -> throw new IllegalArgumentException(
+                "Unsupported product entity type: " + entity.getClass().getName()
+            );
+        }
     }
 
     private void requireRequestType(ProductRequest request, ProductType expectedType) {

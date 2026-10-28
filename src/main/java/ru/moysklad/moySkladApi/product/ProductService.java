@@ -9,7 +9,6 @@ import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductEntity;
-import ru.moysklad.moySkladApi.product.repo.ProductRepository;
 import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
 
 import java.util.List;
@@ -18,23 +17,20 @@ import java.util.UUID;
 
 @Service
 public class ProductService {
-    private final ProductRepository productRepository;
     private final ProductClient productClient;
     private final ProductStrategyDispatcher strategyDispatcher;
 
     public ProductService(
-        ProductRepository productRepository,
         ProductClient productClient,
         ProductStrategyDispatcher strategyDispatcher
     ) {
-        this.productRepository = productRepository;
         this.productClient = productClient;
         this.strategyDispatcher = strategyDispatcher;
     }
 
     @Transactional(readOnly = true)
     public List<ProductResponse> getAll() {
-        return productRepository.findAll().stream()
+        return strategyDispatcher.findAll().stream()
             .map(this::toResponse)
             .toList();
     }
@@ -47,12 +43,12 @@ public class ProductService {
     public ProductResponse create(ProductRequest request) {
         Objects.requireNonNull(request, "Product request must not be null");
 
-        ProductEntity saved = productRepository.save(toEntity(request));
+        ProductEntity saved = strategyDispatcher.save(toEntity(request));
         MoySkladApiProductResponse moySkladResponse =
             requireMoySkladResponse(productClient.create(toMoySkladRequest(saved)));
 
         applyMoySkladIdentity(saved, moySkladResponse);
-        saved = productRepository.save(saved);
+        saved = strategyDispatcher.save(saved);
         return toResponse(saved);
     }
 
@@ -74,7 +70,7 @@ public class ProductService {
             );
         }
 
-        ProductEntity saved = productRepository.save(updateEntity(existing, request));
+        ProductEntity saved = strategyDispatcher.save(updateEntity(existing, request));
 
         MoySkladApiProductResponse upstreamResponse = requireMoySkladResponse(
             productClient.update(
@@ -84,7 +80,7 @@ public class ProductService {
             )
         );
         applyMoySkladIdentity(saved, upstreamResponse);
-        saved = productRepository.save(saved);
+        saved = strategyDispatcher.save(saved);
         return toResponse(saved);
     }
 
@@ -93,11 +89,11 @@ public class ProductService {
         if (existing.getMoySkladId() != null) {
             productClient.delete(existing.getType(), existing.getMoySkladId());
         }
-        productRepository.delete(existing);
+        strategyDispatcher.delete(existing);
     }
 
     private ProductEntity findById(UUID id) {
-        return productRepository.findById(id)
+        return strategyDispatcher.findById(id)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND,
                 "Product not found: " + id

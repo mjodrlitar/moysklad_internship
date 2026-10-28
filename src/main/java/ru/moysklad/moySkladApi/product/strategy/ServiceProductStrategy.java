@@ -6,10 +6,15 @@ import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
+import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
 @Component
 public class ServiceProductStrategy
     extends AbstractProductStrategy<ProductRequest.ServiceRequest, ServiceEntity> {
+    public ServiceProductStrategy(ServiceRepository repository) {
+        super(repository);
+    }
+
     @Override
     public ProductType type() {
         return ProductType.SERVICE;

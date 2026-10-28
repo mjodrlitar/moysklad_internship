@@ -9,7 +9,9 @@ import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
-import ru.moysklad.moySkladApi.product.repo.ProductRepository;
+import ru.moysklad.moySkladApi.product.repo.BundleRepository;
+import ru.moysklad.moySkladApi.product.repo.GoodRepository;
+import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
 import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,9 +25,14 @@ class ProductStrategyDispatcherTest {
     @BeforeEach
     void setUp() {
         dispatcher = new ProductStrategyDispatcher(
-            new GoodProductStrategy(),
-            new ServiceProductStrategy(),
-            new BundleProductStrategy(mock(ProductRepository.class), "http://localhost")
+            new GoodProductStrategy(mock(GoodRepository.class)),
+            new ServiceProductStrategy(mock(ServiceRepository.class)),
+            new BundleProductStrategy(
+                mock(BundleRepository.class),
+                mock(GoodRepository.class),
+                mock(ServiceRepository.class),
+                "http://localhost"
+            )
         );
     }
 
