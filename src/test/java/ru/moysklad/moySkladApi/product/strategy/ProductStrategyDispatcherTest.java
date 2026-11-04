@@ -19,13 +19,16 @@ class ProductStrategyDispatcherTest {
     void dispatchesRequestToStrategyRegisteredForItsType() {
         ProductStrategy strategy = mock(ProductStrategy.class);
         ProductStrategy otherStrategy = mock(ProductStrategy.class);
+        ProductStrategy bundleStrategy = mock(ProductStrategy.class);
         when(strategy.type()).thenReturn(ProductType.SERVICE);
         when(otherStrategy.type()).thenReturn(ProductType.PRODUCT);
-        ProductStrategyDispatcher dispatcher = new ProductStrategyDispatcher(List.of(strategy, otherStrategy));
+        when(bundleStrategy.type()).thenReturn(ProductType.BUNDLE);
+        ProductStrategyDispatcher dispatcher =
+                new ProductStrategyDispatcher(List.of(strategy, otherStrategy, bundleStrategy));
         ProductRequest.ServiceRequest request =
-            new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN);
+                new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN);
         ProductResponse response =
-            new ProductResponse.ServiceResponse(null, "Delivery", "Delivery service", BigDecimal.TEN);
+                new ProductResponse.ServiceResponse(null, "Delivery", "Delivery service", BigDecimal.TEN);
         when(strategy.handle(request)).thenReturn(response);
 
         assertSame(response, dispatcher.apply(request));
@@ -34,14 +37,13 @@ class ProductStrategyDispatcherTest {
     }
 
     @Test
-    void rejectsRequestWithoutDeclaredType() {
+    void rejectsConfigurationWithoutStrategyForEveryProductType() {
         ProductStrategy strategy = mock(ProductStrategy.class);
-        when(strategy.type()).thenReturn(ProductType.PRODUCT);
-        ProductStrategyDispatcher dispatcher = new ProductStrategyDispatcher(List.of(strategy));
-        ProductRequest.GoodRequest request =
-            new ProductRequest.GoodRequest("Item", null, BigDecimal.TEN, 1.0, 1.0, null);
-        request.setType(null);
+        when(strategy.type()).thenReturn(ProductType.SERVICE);
 
-        assertThrows(IllegalArgumentException.class, () -> dispatcher.apply(request));
+        assertThrows(
+                IllegalStateException.class,
+                () -> new ProductStrategyDispatcher(List.of(strategy))
+        );
     }
 }

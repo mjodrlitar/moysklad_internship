@@ -1,8 +1,6 @@
 package ru.moysklad.moySkladApi.product.strategy;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.AlcoholicProductData;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
@@ -30,39 +28,32 @@ public class GoodProductStrategy implements ProductStrategy {
 
     @Override
     public ProductResponse handle(ProductRequest request) {
-        if (!(request instanceof ProductRequest.GoodRequest goodRequest) || request.getType() != type()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request type does not match product subtype");
-        }
+        ProductRequest.GoodRequest goodRequest = (ProductRequest.GoodRequest) request;
         GoodEntity saved = repository.save(toEntity(goodRequest));
         MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
-        applyMoySkladIdentity(saved, upstream);
+        if (upstream == null || upstream.getId() == null) {
+            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
+        }
+        saved.setMoySkladId(upstream.getId());
+        if (upstream.getAccountId() != null) {
+            saved.setAccountId(upstream.getAccountId());
+        }
         return toResponse(repository.save(saved));
     }
 
     private GoodEntity toEntity(ProductRequest.GoodRequest request) {
-        requireRequestType(request);
         GoodEntity entity = new GoodEntity();
-        applyRequest(entity, request);
-        return entity;
-    }
-
-    private void applyRequest(GoodEntity entity, ProductRequest.GoodRequest request) {
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         entity.setPrice(request.getPrice());
         applySpecificFields(entity, request);
+        return entity;
     }
 
     private void applySpecificFields(GoodEntity entity, ProductRequest.GoodRequest request) {
         entity.setWeight(request.getWeight());
         entity.setVolume(request.getVolume());
         entity.setAlcoholic(toEntityAlcoholicData(request.getAlcoholic()));
-    }
-
-    private void requireRequestType(ProductRequest.GoodRequest request) {
-        if (request == null || request.getType() != type()) {
-            throw new IllegalArgumentException("Product request type must match " + type());
-        }
     }
 
     private MoySkladApiProductRequest toMoySkladRequest(GoodEntity good) {
@@ -87,16 +78,6 @@ public class GoodProductStrategy implements ProductStrategy {
             good.getVolume(),
             toApiAlcoholicData(good.getAlcoholic())
         );
-    }
-
-    private void applyMoySkladIdentity(GoodEntity entity, MoySkladApiProductResponse response) {
-        if (response == null || response.getId() == null) {
-            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
-        }
-        entity.setMoySkladId(response.getId());
-        if (response.getAccountId() != null) {
-            entity.setAccountId(response.getAccountId());
-        }
     }
 
     private GoodEntity.AlcoholicProductData toEntityAlcoholicData(

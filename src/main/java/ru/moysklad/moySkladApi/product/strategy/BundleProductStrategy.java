@@ -49,40 +49,32 @@ public class BundleProductStrategy implements ProductStrategy {
 
     @Override
     public ProductResponse handle(ProductRequest request) {
-        if (!(request instanceof ProductRequest.BundleRequest bundleRequest)
-            || request.getType() != type()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request type does not match product subtype");
-        }
+        ProductRequest.BundleRequest bundleRequest = (ProductRequest.BundleRequest) request;
         BundleEntity saved = bundleRepository.save(toEntity(bundleRequest));
         MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
-        applyMoySkladIdentity(saved, upstream);
+        if (upstream == null || upstream.getId() == null) {
+            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
+        }
+        saved.setMoySkladId(upstream.getId());
+        if (upstream.getAccountId() != null) {
+            saved.setAccountId(upstream.getAccountId());
+        }
         return toResponse(bundleRepository.save(saved));
     }
 
     private BundleEntity toEntity(ProductRequest.BundleRequest request) {
-        requireRequestType(request);
         BundleEntity entity = new BundleEntity();
-        applyRequest(entity, request);
-        return entity;
-    }
-
-    private void applyRequest(BundleEntity entity, ProductRequest.BundleRequest request) {
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());
         entity.setPrice(request.getPrice());
         applySpecificFields(entity, request);
+        return entity;
     }
 
     private void applySpecificFields(BundleEntity entity, ProductRequest.BundleRequest request) {
         List<BundleComponentEntity> components = toComponents(entity, request);
         entity.getComponents().clear();
         entity.getComponents().addAll(components);
-    }
-
-    private void requireRequestType(ProductRequest.BundleRequest request) {
-        if (request == null || request.getType() != type()) {
-            throw new IllegalArgumentException("Product request type must match " + type());
-        }
     }
 
     private MoySkladApiProductRequest toMoySkladRequest(BundleEntity bundle) {
@@ -133,16 +125,6 @@ public class BundleProductStrategy implements ProductStrategy {
             bundle.getPrice(),
             components
         );
-    }
-
-    private void applyMoySkladIdentity(BundleEntity entity, MoySkladApiProductResponse response) {
-        if (response == null || response.getId() == null) {
-            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
-        }
-        entity.setMoySkladId(response.getId());
-        if (response.getAccountId() != null) {
-            entity.setAccountId(response.getAccountId());
-        }
     }
 
     private List<BundleComponentEntity> toComponents(

@@ -21,17 +21,15 @@ public class ProductStrategyDispatcher {
                 throw new IllegalArgumentException("Multiple strategies registered for " + strategy.type());
             }
         }
+        for (ProductType type : ProductType.values()) {
+            if (!strategiesByType.containsKey(type)) {
+                throw new IllegalStateException("No product strategy registered for " + type);
+            }
+        }
         this.holder = Map.copyOf(strategiesByType);
     }
 
     public ProductResponse apply(ProductRequest request) {
-        if (request == null || request.getType() == null) {
-            throw new IllegalArgumentException("Product request must declare a product type");
-        }
-        ProductStrategy strategy = holder.get(request.getType());
-        if (strategy == null) {
-            throw new IllegalArgumentException("No product strategy registered for " + request.getType());
-        }
-        return strategy.handle(request);
+        return holder.get(request.getType()).handle(request);
     }
 }
