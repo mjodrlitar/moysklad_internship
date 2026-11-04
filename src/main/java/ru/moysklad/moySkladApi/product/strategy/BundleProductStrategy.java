@@ -4,7 +4,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
+import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.BundleComponentEntity;
@@ -17,25 +19,26 @@ import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 @Component
-public class BundleProductStrategy implements ProductStrategy<ProductRequest.BundleRequest, BundleEntity> {
+public class BundleProductStrategy implements ProductStrategy {
     private final BundleRepository bundleRepository;
     private final GoodRepository goodRepository;
     private final ServiceRepository serviceRepository;
+    private final ProductClient productClient;
     private final String moySkladApiBaseUrl;
 
     public BundleProductStrategy(
         BundleRepository bundleRepository,
         GoodRepository goodRepository,
         ServiceRepository serviceRepository,
+        ProductClient productClient,
         @Value("${moysklad.apiBaseUrl}") String moySkladApiBaseUrl
     ) {
         this.bundleRepository = bundleRepository;
         this.goodRepository = goodRepository;
         this.serviceRepository = serviceRepository;
+        this.productClient = productClient;
         this.moySkladApiBaseUrl = removeTrailingSlash(moySkladApiBaseUrl);
     }
 
@@ -45,39 +48,20 @@ public class BundleProductStrategy implements ProductStrategy<ProductRequest.Bun
     }
 
     @Override
-    public List<BundleEntity> findAll() {
-        return bundleRepository.findAll();
+    public ProductResponse handle(ProductRequest request) {
+        if (!(request instanceof ProductRequest.BundleRequest bundleRequest)
+            || request.getType() != type()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request type does not match product subtype");
+        }
+        BundleEntity saved = bundleRepository.save(toEntity(bundleRequest));
+        MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
+        applyMoySkladIdentity(saved, upstream);
+        return toResponse(bundleRepository.save(saved));
     }
 
-    @Override
-    public Optional<BundleEntity> findById(UUID id) {
-        return bundleRepository.findById(id);
-    }
-
-    @Override
-    public BundleEntity save(BundleEntity entity) {
-        return bundleRepository.save(entity);
-    }
-
-    @Override
-    public void delete(BundleEntity entity) {
-        bundleRepository.delete(entity);
-    }
-
-    @Override
-    public BundleEntity toEntity(ProductRequest.BundleRequest request) {
+    private BundleEntity toEntity(ProductRequest.BundleRequest request) {
         requireRequestType(request);
         BundleEntity entity = new BundleEntity();
-        applyRequest(entity, request);
-        return entity;
-    }
-
-    @Override
-    public BundleEntity updateEntity(BundleEntity entity, ProductRequest.BundleRequest request) {
-        requireRequestType(request);
-        if (entity.getType() != type()) {
-            throw new IllegalArgumentException("Product entity type must match " + type());
-        }
         applyRequest(entity, request);
         return entity;
     }
@@ -101,8 +85,7 @@ public class BundleProductStrategy implements ProductStrategy<ProductRequest.Bun
         }
     }
 
-    @Override
-    public MoySkladApiProductRequest toMoySkladRequest(BundleEntity bundle) {
+    private MoySkladApiProductRequest toMoySkladRequest(BundleEntity bundle) {
         List<MoySkladApiProductRequest.BundleComponentRequest> components = bundle.getComponents().stream()
             .map(component -> {
                 ProductEntity product = component.getProduct();
@@ -135,8 +118,7 @@ public class BundleProductStrategy implements ProductStrategy<ProductRequest.Bun
         );
     }
 
-    @Override
-    public ProductResponse toResponse(BundleEntity bundle) {
+    private ProductResponse toResponse(BundleEntity bundle) {
         List<ProductResponse.BundleComponentResponse> components = bundle.getComponents().stream()
             .map(component -> new ProductResponse.BundleComponentResponse(
                 component.getProduct().getId(),
@@ -151,6 +133,16 @@ public class BundleProductStrategy implements ProductStrategy<ProductRequest.Bun
             bundle.getPrice(),
             components
         );
+    }
+
+    private void applyMoySkladIdentity(BundleEntity entity, MoySkladApiProductResponse response) {
+        if (response == null || response.getId() == null) {
+            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
+        }
+        entity.setMoySkladId(response.getId());
+        if (response.getAccountId() != null) {
+            entity.setAccountId(response.getAccountId());
+        }
     }
 
     private List<BundleComponentEntity> toComponents(

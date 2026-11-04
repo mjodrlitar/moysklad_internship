@@ -1,23 +1,25 @@
 package ru.moysklad.moySkladApi.product.strategy;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
+import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
 import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
 @Component
-public class ServiceProductStrategy implements ProductStrategy<ProductRequest.ServiceRequest, ServiceEntity> {
+public class ServiceProductStrategy implements ProductStrategy {
     private final ServiceRepository repository;
+    private final ProductClient productClient;
 
-    public ServiceProductStrategy(ServiceRepository repository) {
+    public ServiceProductStrategy(ServiceRepository repository, ProductClient productClient) {
         this.repository = repository;
+        this.productClient = productClient;
     }
 
     @Override
@@ -26,39 +28,20 @@ public class ServiceProductStrategy implements ProductStrategy<ProductRequest.Se
     }
 
     @Override
-    public List<ServiceEntity> findAll() {
-        return repository.findAll();
+    public ProductResponse handle(ProductRequest request) {
+        if (!(request instanceof ProductRequest.ServiceRequest serviceRequest)
+            || request.getType() != type()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request type does not match product subtype");
+        }
+        ServiceEntity saved = repository.save(toEntity(serviceRequest));
+        MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
+        applyMoySkladIdentity(saved, upstream);
+        return toResponse(repository.save(saved));
     }
 
-    @Override
-    public Optional<ServiceEntity> findById(UUID id) {
-        return repository.findById(id);
-    }
-
-    @Override
-    public ServiceEntity save(ServiceEntity entity) {
-        return repository.save(entity);
-    }
-
-    @Override
-    public void delete(ServiceEntity entity) {
-        repository.delete(entity);
-    }
-
-    @Override
-    public ServiceEntity toEntity(ProductRequest.ServiceRequest request) {
+    private ServiceEntity toEntity(ProductRequest.ServiceRequest request) {
         requireRequestType(request);
         ServiceEntity entity = new ServiceEntity();
-        applyRequest(entity, request);
-        return entity;
-    }
-
-    @Override
-    public ServiceEntity updateEntity(ServiceEntity entity, ProductRequest.ServiceRequest request) {
-        requireRequestType(request);
-        if (entity.getType() != type()) {
-            throw new IllegalArgumentException("Product entity type must match " + type());
-        }
         applyRequest(entity, request);
         return entity;
     }
@@ -79,8 +62,7 @@ public class ServiceProductStrategy implements ProductStrategy<ProductRequest.Se
         }
     }
 
-    @Override
-    public MoySkladApiProductRequest toMoySkladRequest(ServiceEntity service) {
+    private MoySkladApiProductRequest toMoySkladRequest(ServiceEntity service) {
         return new MoySkladApiProductRequest.ServiceRequest(
             service.getName(),
             service.getCode(),
@@ -89,13 +71,22 @@ public class ServiceProductStrategy implements ProductStrategy<ProductRequest.Se
         );
     }
 
-    @Override
-    public ProductResponse toResponse(ServiceEntity service) {
+    private ProductResponse toResponse(ServiceEntity service) {
         return new ProductResponse.ServiceResponse(
             service.getId(),
             service.getName(),
             service.getDescription(),
             service.getPrice()
         );
+    }
+
+    private void applyMoySkladIdentity(ServiceEntity entity, MoySkladApiProductResponse response) {
+        if (response == null || response.getId() == null) {
+            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
+        }
+        entity.setMoySkladId(response.getId());
+        if (response.getAccountId() != null) {
+            entity.setAccountId(response.getAccountId());
+        }
     }
 }
