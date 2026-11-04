@@ -9,10 +9,16 @@ import ru.moysklad.moySkladApi.product.entity.GoodEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.repo.GoodRepository;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
 @Component
-public class GoodProductStrategy extends AbstractProductStrategy<ProductRequest.GoodRequest, GoodEntity> {
+public class GoodProductStrategy implements ProductStrategy<ProductRequest.GoodRequest, GoodEntity> {
+    private final GoodRepository repository;
+
     public GoodProductStrategy(GoodRepository repository) {
-        super(repository);
+        this.repository = repository;
     }
 
     @Override
@@ -21,15 +27,60 @@ public class GoodProductStrategy extends AbstractProductStrategy<ProductRequest.
     }
 
     @Override
-    protected GoodEntity newEntity() {
-        return new GoodEntity();
+    public List<GoodEntity> findAll() {
+        return repository.findAll();
     }
 
     @Override
-    protected void applySpecificFields(GoodEntity entity, ProductRequest.GoodRequest request) {
+    public Optional<GoodEntity> findById(UUID id) {
+        return repository.findById(id);
+    }
+
+    @Override
+    public GoodEntity save(GoodEntity entity) {
+        return repository.save(entity);
+    }
+
+    @Override
+    public void delete(GoodEntity entity) {
+        repository.delete(entity);
+    }
+
+    @Override
+    public GoodEntity toEntity(ProductRequest.GoodRequest request) {
+        requireRequestType(request);
+        GoodEntity entity = new GoodEntity();
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    @Override
+    public GoodEntity updateEntity(GoodEntity entity, ProductRequest.GoodRequest request) {
+        requireRequestType(request);
+        if (entity.getType() != type()) {
+            throw new IllegalArgumentException("Product entity type must match " + type());
+        }
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    private void applyRequest(GoodEntity entity, ProductRequest.GoodRequest request) {
+        entity.setName(request.getName());
+        entity.setDescription(request.getDescription());
+        entity.setPrice(request.getPrice());
+        applySpecificFields(entity, request);
+    }
+
+    private void applySpecificFields(GoodEntity entity, ProductRequest.GoodRequest request) {
         entity.setWeight(request.getWeight());
         entity.setVolume(request.getVolume());
         entity.setAlcoholic(toEntityAlcoholicData(request.getAlcoholic()));
+    }
+
+    private void requireRequestType(ProductRequest.GoodRequest request) {
+        if (request == null || request.getType() != type()) {
+            throw new IllegalArgumentException("Product request type must match " + type());
+        }
     }
 
     @Override

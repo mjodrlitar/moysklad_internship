@@ -17,10 +17,12 @@ import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Component
-public class BundleProductStrategy
-    extends AbstractProductStrategy<ProductRequest.BundleRequest, BundleEntity> {
+public class BundleProductStrategy implements ProductStrategy<ProductRequest.BundleRequest, BundleEntity> {
+    private final BundleRepository bundleRepository;
     private final GoodRepository goodRepository;
     private final ServiceRepository serviceRepository;
     private final String moySkladApiBaseUrl;
@@ -31,7 +33,7 @@ public class BundleProductStrategy
         ServiceRepository serviceRepository,
         @Value("${moysklad.apiBaseUrl}") String moySkladApiBaseUrl
     ) {
-        super(bundleRepository);
+        this.bundleRepository = bundleRepository;
         this.goodRepository = goodRepository;
         this.serviceRepository = serviceRepository;
         this.moySkladApiBaseUrl = removeTrailingSlash(moySkladApiBaseUrl);
@@ -43,15 +45,60 @@ public class BundleProductStrategy
     }
 
     @Override
-    protected BundleEntity newEntity() {
-        return new BundleEntity();
+    public List<BundleEntity> findAll() {
+        return bundleRepository.findAll();
     }
 
     @Override
-    protected void applySpecificFields(BundleEntity entity, ProductRequest.BundleRequest request) {
+    public Optional<BundleEntity> findById(UUID id) {
+        return bundleRepository.findById(id);
+    }
+
+    @Override
+    public BundleEntity save(BundleEntity entity) {
+        return bundleRepository.save(entity);
+    }
+
+    @Override
+    public void delete(BundleEntity entity) {
+        bundleRepository.delete(entity);
+    }
+
+    @Override
+    public BundleEntity toEntity(ProductRequest.BundleRequest request) {
+        requireRequestType(request);
+        BundleEntity entity = new BundleEntity();
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    @Override
+    public BundleEntity updateEntity(BundleEntity entity, ProductRequest.BundleRequest request) {
+        requireRequestType(request);
+        if (entity.getType() != type()) {
+            throw new IllegalArgumentException("Product entity type must match " + type());
+        }
+        applyRequest(entity, request);
+        return entity;
+    }
+
+    private void applyRequest(BundleEntity entity, ProductRequest.BundleRequest request) {
+        entity.setName(request.getName());
+        entity.setDescription(request.getDescription());
+        entity.setPrice(request.getPrice());
+        applySpecificFields(entity, request);
+    }
+
+    private void applySpecificFields(BundleEntity entity, ProductRequest.BundleRequest request) {
         List<BundleComponentEntity> components = toComponents(entity, request);
         entity.getComponents().clear();
         entity.getComponents().addAll(components);
+    }
+
+    private void requireRequestType(ProductRequest.BundleRequest request) {
+        if (request == null || request.getType() != type()) {
+            throw new IllegalArgumentException("Product request type must match " + type());
+        }
     }
 
     @Override
@@ -116,7 +163,7 @@ public class BundleProductStrategy
                 .<ProductEntity>map(entity -> entity)
                 .or(() -> serviceRepository.findById(componentRequest.productId())
                     .<ProductEntity>map(entity -> entity))
-                .or(() -> super.findById(componentRequest.productId())
+                .or(() -> bundleRepository.findById(componentRequest.productId())
                     .<ProductEntity>map(entity -> entity))
                 .orElseThrow(() -> new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
