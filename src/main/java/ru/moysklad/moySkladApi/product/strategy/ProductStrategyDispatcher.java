@@ -30,6 +30,10 @@ public class ProductStrategyDispatcher {
     }
 
     public ProductResponse apply(ProductRequest request) {
-        return holder.get(request.getType()).handle(request);
+        return strategyFor(request.getType()).create(request);
+    }
+
+    public ProductStrategy strategyFor(ProductType type) {
+        return holder.get(type);
     }
 }

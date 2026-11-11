@@ -46,6 +46,8 @@ public abstract class MoySkladApiProductRequest {
     protected ProductType type;
 
     protected String code;
+    //our products.id - lets the sync find an already created MoySklad entity instead of creating a duplicate
+    protected String externalCode;
     protected String description;
     protected BigDecimal price;
     protected Boolean discountProhibited;

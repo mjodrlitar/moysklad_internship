@@ -29,11 +29,11 @@ class ProductStrategyDispatcherTest {
                 new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN);
         ProductResponse response =
                 new ProductResponse.ServiceResponse(null, "Delivery", "Delivery service", BigDecimal.TEN);
-        when(strategy.handle(request)).thenReturn(response);
+        when(strategy.create(request)).thenReturn(response);
 
         assertSame(response, dispatcher.apply(request));
 
-        verify(strategy).handle(request);
+        verify(strategy).create(request);
     }
 
     @Test

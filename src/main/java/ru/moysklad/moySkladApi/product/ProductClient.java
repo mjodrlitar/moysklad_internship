@@ -10,6 +10,7 @@ import ru.moysklad.moySkladApi.product.entity.ProductType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -46,6 +47,22 @@ public class ProductClient {
             .uri(entityPath(type) + "/{id}", id)
             .retrieve()
             .body(responseType(type));
+    }
+
+    //finds an entity by externalCode (= our products.id). keeps the sync idempotent: if a previous attempt created
+    //the entity but crashed before saving its id locally, the retry reuses it instead of creating a duplicate
+    public Optional<MoySkladApiProductResponse> findByExternalCode(ProductType type, String externalCode) {
+        MoySkladListResponse<? extends MoySkladApiProductResponse> response = moySkladClient.get()
+            .uri(uriBuilder -> uriBuilder
+                .path(entityPath(type))
+                .queryParam("filter", "externalCode=" + externalCode)
+                .build())
+            .retrieve()
+            .body(listType(type));
+        if (response == null || response.rows() == null || response.rows().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(response.rows().getFirst());
     }
 
     public MoySkladApiProductResponse create(MoySkladApiProductRequest request) {
@@ -100,6 +117,16 @@ public class ProductClient {
             case PRODUCT -> "/entity/product";
             case SERVICE -> "/entity/service";
             case BUNDLE -> "/entity/bundle";
+        };
+    }
+
+    private ParameterizedTypeReference<? extends MoySkladListResponse<? extends MoySkladApiProductResponse>> listType(
+        ProductType type
+    ) {
+        return switch (type) {
+            case PRODUCT -> GOOD_LIST_TYPE;
+            case SERVICE -> SERVICE_LIST_TYPE;
+            case BUNDLE -> BUNDLE_LIST_TYPE;
         };
     }
 
