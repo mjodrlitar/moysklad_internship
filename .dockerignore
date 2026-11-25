@@ -1,0 +1,14 @@
+#keep the build context small and secrets out of the image
+.git
+.gradle
+.idea
+.vscode
+build
+bin
+out
+*.iml
+.env
+**/*:Zone.Identifier
+HELP.md
+compose.yaml
+Dockerfile

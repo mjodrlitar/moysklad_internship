@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import lombok.Getter;
 import lombok.Setter;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
+import ru.moysklad.moySkladApi.product.entity.SyncStatus;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -32,6 +33,8 @@ public abstract class ProductResponse {
     protected ProductType type;
     protected String description;
     protected BigDecimal price;
+    //PENDING right after creation, becomes SYNCED once the async sync to MoySklad succeeds
+    protected SyncStatus syncStatus;
 
     protected ProductResponse() {
     }

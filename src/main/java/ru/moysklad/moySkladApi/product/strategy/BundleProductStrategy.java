@@ -4,9 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
-import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
-import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.BundleComponentEntity;
@@ -25,20 +23,17 @@ public class BundleProductStrategy implements ProductStrategy {
     private final BundleRepository bundleRepository;
     private final GoodRepository goodRepository;
     private final ServiceRepository serviceRepository;
-    private final ProductClient productClient;
     private final String moySkladApiBaseUrl;
 
     public BundleProductStrategy(
         BundleRepository bundleRepository,
         GoodRepository goodRepository,
         ServiceRepository serviceRepository,
-        ProductClient productClient,
         @Value("${moysklad.apiBaseUrl}") String moySkladApiBaseUrl
     ) {
         this.bundleRepository = bundleRepository;
         this.goodRepository = goodRepository;
         this.serviceRepository = serviceRepository;
-        this.productClient = productClient;
         this.moySkladApiBaseUrl = removeTrailingSlash(moySkladApiBaseUrl);
     }
 
@@ -48,18 +43,13 @@ public class BundleProductStrategy implements ProductStrategy {
     }
 
     @Override
-    public ProductResponse handle(ProductRequest request) {
-        ProductRequest.BundleRequest bundleRequest = (ProductRequest.BundleRequest) request;
-        BundleEntity saved = bundleRepository.save(toEntity(bundleRequest));
-        MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
-        if (upstream == null || upstream.getId() == null) {
-            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
-        }
-        saved.setMoySkladId(upstream.getId());
-        if (upstream.getAccountId() != null) {
-            saved.setAccountId(upstream.getAccountId());
-        }
-        return toResponse(bundleRepository.save(saved));
+    public ProductResponse create(ProductRequest request) {
+        return toResponse(bundleRepository.save(toEntity((ProductRequest.BundleRequest) request)));
+    }
+
+    @Override
+    public MoySkladApiProductRequest toMoySkladRequest(ProductEntity product) {
+        return toMoySkladRequest((BundleEntity) product);
     }
 
     private BundleEntity toEntity(ProductRequest.BundleRequest request) {
@@ -118,13 +108,15 @@ public class BundleProductStrategy implements ProductStrategy {
             ))
             .toList();
 
-        return new ProductResponse.BundleResponse(
+        ProductResponse response = new ProductResponse.BundleResponse(
             bundle.getId(),
             bundle.getName(),
             bundle.getDescription(),
             bundle.getPrice(),
             components
         );
+        response.setSyncStatus(bundle.getSyncStatus());
+        return response;
     }
 
     private List<BundleComponentEntity> toComponents(

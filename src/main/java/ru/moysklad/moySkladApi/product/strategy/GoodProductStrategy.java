@@ -1,24 +1,21 @@
 package ru.moysklad.moySkladApi.product.strategy;
 
 import org.springframework.stereotype.Component;
-import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.AlcoholicProductData;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
-import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.GoodEntity;
+import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.repo.GoodRepository;
 
 @Component
 public class GoodProductStrategy implements ProductStrategy {
     private final GoodRepository repository;
-    private final ProductClient productClient;
 
-    public GoodProductStrategy(GoodRepository repository, ProductClient productClient) {
+    public GoodProductStrategy(GoodRepository repository) {
         this.repository = repository;
-        this.productClient = productClient;
     }
 
     @Override
@@ -27,18 +24,13 @@ public class GoodProductStrategy implements ProductStrategy {
     }
 
     @Override
-    public ProductResponse handle(ProductRequest request) {
-        ProductRequest.GoodRequest goodRequest = (ProductRequest.GoodRequest) request;
-        GoodEntity saved = repository.save(toEntity(goodRequest));
-        MoySkladApiProductResponse upstream = productClient.create(toMoySkladRequest(saved));
-        if (upstream == null || upstream.getId() == null) {
-            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
-        }
-        saved.setMoySkladId(upstream.getId());
-        if (upstream.getAccountId() != null) {
-            saved.setAccountId(upstream.getAccountId());
-        }
-        return toResponse(repository.save(saved));
+    public ProductResponse create(ProductRequest request) {
+        return toResponse(repository.save(toEntity((ProductRequest.GoodRequest) request)));
+    }
+
+    @Override
+    public MoySkladApiProductRequest toMoySkladRequest(ProductEntity product) {
+        return toMoySkladRequest((GoodEntity) product);
     }
 
     private GoodEntity toEntity(ProductRequest.GoodRequest request) {
@@ -69,7 +61,7 @@ public class GoodProductStrategy implements ProductStrategy {
     }
 
     private ProductResponse toResponse(GoodEntity good) {
-        return new ProductResponse.GoodResponse(
+        ProductResponse response = new ProductResponse.GoodResponse(
             good.getId(),
             good.getName(),
             good.getDescription(),
@@ -78,6 +70,8 @@ public class GoodProductStrategy implements ProductStrategy {
             good.getVolume(),
             toApiAlcoholicData(good.getAlcoholic())
         );
+        response.setSyncStatus(good.getSyncStatus());
+        return response;
     }
 
     private GoodEntity.AlcoholicProductData toEntityAlcoholicData(

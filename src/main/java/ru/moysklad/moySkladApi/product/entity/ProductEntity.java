@@ -26,6 +26,10 @@ public abstract class ProductEntity {
 
     protected Boolean archived = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    protected SyncStatus syncStatus = SyncStatus.PENDING;
+
     @Column(nullable = false)
     protected String name;
 

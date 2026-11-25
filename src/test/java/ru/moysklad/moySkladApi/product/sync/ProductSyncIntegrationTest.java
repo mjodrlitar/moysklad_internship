@@ -1,0 +1,134 @@
+package ru.moysklad.moySkladApi.product.sync;
+
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
+import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.client.HttpClientErrorException;
+import ru.moysklad.moySkladApi.product.outbox.OutboxEventRepository;
+import ru.moysklad.moySkladApi.product.ProductClient;
+import ru.moysklad.moySkladApi.product.ProductService;
+import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
+import ru.moysklad.moySkladApi.product.dto.ProductRequest;
+import ru.moysklad.moySkladApi.product.dto.ProductResponse;
+import ru.moysklad.moySkladApi.product.entity.ProductEntity;
+import ru.moysklad.moySkladApi.product.entity.ProductType;
+import ru.moysklad.moySkladApi.product.entity.SyncStatus;
+import ru.moysklad.moySkladApi.product.repo.CommonProductRepository;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+//the whole outbox flow on an embedded kafka: create -> outbox row -> relay -> kafka -> listener
+//-> (mocked) MoySklad -> id saved locally
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:product_sync_it;DB_CLOSE_DELAY=-1",
+    "spring.kafka.listener.auto-startup=true",
+    "spring.kafka.consumer.auto-offset-reset=earliest",
+    "app.outbox.relay.enabled=true",
+    "app.outbox.relay.poll-interval-ms=100",
+    "app.product-sync.retry.max-retries=2",
+    "app.product-sync.retry.initial-interval-ms=50",
+    "app.product-sync.retry.max-interval-ms=100"
+})
+@EmbeddedKafka(
+    partitions = 1,
+    topics = {"test.product-sync", "test.product-sync.dlt"},
+    bootstrapServersProperty = "spring.kafka.bootstrap-servers"
+)
+class ProductSyncIntegrationTest {
+    private static final Duration TIMEOUT = Duration.ofSeconds(20);
+
+    @Autowired
+    private ProductService productService;
+    @Autowired
+    private CommonProductRepository productRepository;
+    @Autowired
+    private OutboxEventRepository outboxRepository;
+    @Autowired
+    private EmbeddedKafkaBroker broker;
+
+    @MockitoBean
+    private ProductClient productClient;
+
+    @Test
+    void savesProductLocallyThenSynchronizesItToMoySkladAsynchronously() {
+        UUID moySkladId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        when(productClient.findByExternalCode(eq(ProductType.SERVICE), any())).thenReturn(Optional.empty());
+        when(productClient.create(any())).thenReturn(upstream(moySkladId, accountId));
+
+        ProductResponse created = productService.create(
+            new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN)
+        );
+
+        assertEquals(SyncStatus.PENDING, created.getSyncStatus());
+        await().atMost(TIMEOUT).untilAsserted(() -> {
+            ProductEntity product = productRepository.findById(created.getId()).orElseThrow();
+            assertEquals(SyncStatus.SYNCED, product.getSyncStatus());
+            assertEquals(moySkladId, product.getMoySkladId());
+            assertEquals(accountId, product.getAccountId());
+        });
+        await().atMost(TIMEOUT).until(() -> outboxRepository.count() == 0);
+    }
+
+    @Test
+    void marksProductFailedAndDeadLettersMessageWhenMoySkladRejectsIt() {
+        when(productClient.findByExternalCode(eq(ProductType.SERVICE), any())).thenReturn(Optional.empty());
+        when(productClient.create(any())).thenThrow(
+            HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", null, null, null)
+        );
+
+        ProductResponse created = productService.create(
+            new ProductRequest.ServiceRequest("Broken", null, BigDecimal.ONE)
+        );
+
+        await().atMost(TIMEOUT).untilAsserted(() -> {
+            ProductEntity product = productRepository.findById(created.getId()).orElseThrow();
+            assertEquals(SyncStatus.FAILED, product.getSyncStatus());
+            assertNull(product.getMoySkladId());
+        });
+        //a 4xx from MoySklad isn't retryable: exactly one attempt, then straight to the DLT
+        verify(productClient, times(1)).create(any());
+
+        Map<String, Object> props = KafkaTestUtils.consumerProps(broker, "dlt-reader", false);
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        try (Consumer<String, String> consumer = new DefaultKafkaConsumerFactory<>(
+            props, new StringDeserializer(), new StringDeserializer()
+        ).createConsumer()) {
+            broker.consumeFromAnEmbeddedTopic(consumer, "test.product-sync.dlt");
+            ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, "test.product-sync.dlt", TIMEOUT);
+            assertEquals(created.getId().toString(), dead.key());
+            assertTrue(dead.value().contains(created.getId().toString()));
+        }
+    }
+
+    private static MoySkladApiProductResponse upstream(UUID id, UUID accountId) {
+        MoySkladApiProductResponse.ServiceResponse response = new MoySkladApiProductResponse.ServiceResponse();
+        response.setId(id);
+        response.setAccountId(accountId);
+        return response;
+    }
+}

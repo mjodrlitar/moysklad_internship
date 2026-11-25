@@ -5,14 +5,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ru.moysklad.moySkladApi.product.ProductClient;
+import org.springframework.web.server.ResponseStatusException;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
-import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
+import ru.moysklad.moySkladApi.product.entity.BundleComponentEntity;
 import ru.moysklad.moySkladApi.product.entity.BundleEntity;
 import ru.moysklad.moySkladApi.product.entity.GoodEntity;
 import ru.moysklad.moySkladApi.product.entity.ServiceEntity;
+import ru.moysklad.moySkladApi.product.entity.SyncStatus;
 import ru.moysklad.moySkladApi.product.repo.BundleRepository;
 import ru.moysklad.moySkladApi.product.repo.GoodRepository;
 import ru.moysklad.moySkladApi.product.repo.ServiceRepository;
@@ -24,9 +25,10 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,124 +40,139 @@ class ProductStrategyCreationTest {
     private ServiceRepository serviceRepository;
     @Mock
     private BundleRepository bundleRepository;
-    @Mock
-    private ProductClient productClient;
 
     @Test
-    void createsAndSynchronizesGood() {
-        when(goodRepository.save(any(GoodEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        when(productClient.create(any())).thenReturn(goodResponse(UUID.randomUUID(), UUID.randomUUID()));
-        GoodProductStrategy strategy = new GoodProductStrategy(goodRepository, productClient);
+    void createsGoodLocallyAsPendingWithoutMoySkladId() {
+        when(goodRepository.save(any(GoodEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        GoodProductStrategy strategy = new GoodProductStrategy(goodRepository);
         ProductRequest.GoodRequest request =
                 new ProductRequest.GoodRequest("Item", "Description", BigDecimal.TEN, 1.0, 2.0, null);
 
         ProductResponse.GoodResponse response =
-                assertInstanceOf(ProductResponse.GoodResponse.class, strategy.handle(request));
+                assertInstanceOf(ProductResponse.GoodResponse.class, strategy.create(request));
 
         assertEquals("Item", response.getName());
-        ArgumentCaptor<MoySkladApiProductRequest> requestCaptor =
-                ArgumentCaptor.forClass(MoySkladApiProductRequest.class);
-        verify(productClient).create(requestCaptor.capture());
-        assertInstanceOf(MoySkladApiProductRequest.GoodRequest.class, requestCaptor.getValue());
-        verify(goodRepository, times(2)).save(any(GoodEntity.class));
+        assertEquals(SyncStatus.PENDING, response.getSyncStatus());
+        ArgumentCaptor<GoodEntity> saved = ArgumentCaptor.forClass(GoodEntity.class);
+        verify(goodRepository).save(saved.capture());
+        assertNull(saved.getValue().getMoySkladId());
+        assertEquals(SyncStatus.PENDING, saved.getValue().getSyncStatus());
     }
 
     @Test
-    void createsAndSynchronizesService() {
-        when(serviceRepository.save(any(ServiceEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        when(productClient.create(any())).thenReturn(serviceResponse(UUID.randomUUID(), UUID.randomUUID()));
-        ServiceProductStrategy strategy = new ServiceProductStrategy(serviceRepository, productClient);
+    void createsServiceLocallyAsPending() {
+        when(serviceRepository.save(any(ServiceEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        ServiceProductStrategy strategy = new ServiceProductStrategy(serviceRepository);
         ProductRequest.ServiceRequest request =
                 new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN);
 
         ProductResponse.ServiceResponse response =
-                assertInstanceOf(ProductResponse.ServiceResponse.class, strategy.handle(request));
+                assertInstanceOf(ProductResponse.ServiceResponse.class, strategy.create(request));
 
         assertEquals("Delivery", response.getName());
-        ArgumentCaptor<MoySkladApiProductRequest> requestCaptor =
-                ArgumentCaptor.forClass(MoySkladApiProductRequest.class);
-        verify(productClient).create(requestCaptor.capture());
-        assertInstanceOf(MoySkladApiProductRequest.ServiceRequest.class, requestCaptor.getValue());
-        verify(serviceRepository, times(2)).save(any(ServiceEntity.class));
+        assertEquals(SyncStatus.PENDING, response.getSyncStatus());
+        verify(serviceRepository).save(any(ServiceEntity.class));
     }
 
     @Test
-    void createsAndSynchronizesBundleWithProductComponent() {
-        UUID componentId = UUID.randomUUID();
-        UUID componentMoySkladId = UUID.randomUUID();
-        GoodEntity component = new GoodEntity();
-        component.setId(componentId);
-        component.setMoySkladId(componentMoySkladId);
-        component.setAccountId(UUID.randomUUID());
-        when(goodRepository.findById(componentId)).thenReturn(Optional.of(component));
-        when(bundleRepository.save(any(BundleEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        when(productClient.create(any())).thenReturn(bundleResponse(UUID.randomUUID(), UUID.randomUUID()));
-        BundleProductStrategy strategy = new BundleProductStrategy(
-                bundleRepository,
-                goodRepository,
-                serviceRepository,
-                productClient,
-                "http://localhost/"
+    void createsBundleLocallyWithSynchronizedComponent() {
+        GoodEntity component = synchronizedGood();
+        when(goodRepository.findById(component.getId())).thenReturn(Optional.of(component));
+        when(bundleRepository.save(any(BundleEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProductResponse.BundleResponse response = assertInstanceOf(
+                ProductResponse.BundleResponse.class,
+                bundleStrategy().create(bundleRequest(component.getId()))
         );
-        ProductRequest.BundleRequest request = new ProductRequest.BundleRequest(
+
+        assertEquals("Kit", response.getName());
+        assertEquals(SyncStatus.PENDING, response.getSyncStatus());
+        assertEquals(component.getId(), response.getComponents().getFirst().productId());
+    }
+
+    @Test
+    void rejectsBundleWithComponentNotYetSynchronized() {
+        GoodEntity component = synchronizedGood();
+        component.setMoySkladId(null);
+        when(goodRepository.findById(component.getId())).thenReturn(Optional.of(component));
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> bundleStrategy().create(bundleRequest(component.getId()))
+        );
+        verify(bundleRepository, never()).save(any());
+    }
+
+    @Test
+    void mapsGoodToMoySkladRequest() {
+        GoodEntity good = new GoodEntity();
+        good.setName("Item");
+        good.setWeight(1.0);
+        good.setVolume(2.0);
+
+        MoySkladApiProductRequest.GoodRequest request = assertInstanceOf(
+                MoySkladApiProductRequest.GoodRequest.class,
+                new GoodProductStrategy(goodRepository).toMoySkladRequest(good)
+        );
+
+        assertEquals("Item", request.getName());
+        assertEquals(1.0, request.getWeight());
+        assertEquals(2.0, request.getVolume());
+    }
+
+    @Test
+    void mapsServiceToMoySkladRequest() {
+        ServiceEntity service = new ServiceEntity();
+        service.setName("Delivery");
+
+        MoySkladApiProductRequest request = new ServiceProductStrategy(serviceRepository).toMoySkladRequest(service);
+
+        assertInstanceOf(MoySkladApiProductRequest.ServiceRequest.class, request);
+        assertEquals("Delivery", request.getName());
+    }
+
+    @Test
+    void mapsBundleComponentsToMoySkladAssortmentReferences() {
+        GoodEntity component = synchronizedGood();
+        BundleEntity bundle = new BundleEntity();
+        bundle.setName("Kit");
+        BundleComponentEntity bundleComponent = new BundleComponentEntity();
+        bundleComponent.setBundle(bundle);
+        bundleComponent.setProduct(component);
+        bundleComponent.setQuantity(BigDecimal.ONE);
+        bundle.getComponents().add(bundleComponent);
+
+        MoySkladApiProductRequest.BundleRequest request = assertInstanceOf(
+                MoySkladApiProductRequest.BundleRequest.class,
+                bundleStrategy().toMoySkladRequest(bundle)
+        );
+
+        assertEquals(1, request.getComponents().size());
+        assertEquals(
+                "http://localhost/entity/product/" + component.getMoySkladId(),
+                request.getComponents().getFirst().assortment().meta().href()
+        );
+    }
+
+    private BundleProductStrategy bundleStrategy() {
+        return new BundleProductStrategy(bundleRepository, goodRepository, serviceRepository, "http://localhost/");
+    }
+
+    private static ProductRequest.BundleRequest bundleRequest(UUID componentId) {
+        return new ProductRequest.BundleRequest(
                 "Kit",
                 "Bundle description",
                 BigDecimal.TEN,
                 List.of(new ProductRequest.BundleComponentRequest(componentId, BigDecimal.ONE))
         );
-
-        ProductResponse.BundleResponse response =
-                assertInstanceOf(ProductResponse.BundleResponse.class, strategy.handle(request));
-
-        assertEquals("Kit", response.getName());
-        ArgumentCaptor<MoySkladApiProductRequest> requestCaptor =
-                ArgumentCaptor.forClass(MoySkladApiProductRequest.class);
-        verify(productClient).create(requestCaptor.capture());
-        MoySkladApiProductRequest.BundleRequest upstreamRequest =
-                assertInstanceOf(MoySkladApiProductRequest.BundleRequest.class, requestCaptor.getValue());
-        assertEquals(1, upstreamRequest.getComponents().size());
-        assertEquals(
-                "http://localhost/entity/product/" + componentMoySkladId,
-                upstreamRequest.getComponents().getFirst().assortment().meta().href()
-        );
-        verify(bundleRepository, times(2)).save(any(BundleEntity.class));
     }
 
-    @Test
-    void rejectsEmptyMoySkladResponseAfterInitialSave() {
-        when(serviceRepository.save(any(ServiceEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        ServiceProductStrategy strategy = new ServiceProductStrategy(serviceRepository, productClient);
-        ProductRequest.ServiceRequest request =
-                new ProductRequest.ServiceRequest("Delivery", "Delivery service", BigDecimal.TEN);
-
-        assertThrows(IllegalStateException.class, () -> strategy.handle(request));
-
-        verify(serviceRepository).save(any(ServiceEntity.class));
-        verify(productClient).create(any());
-    }
-
-    private static MoySkladApiProductResponse.GoodResponse goodResponse(UUID id, UUID accountId) {
-        MoySkladApiProductResponse.GoodResponse response = new MoySkladApiProductResponse.GoodResponse();
-        response.setId(id);
-        response.setAccountId(accountId);
-        return response;
-    }
-
-    private static MoySkladApiProductResponse.ServiceResponse serviceResponse(UUID id, UUID accountId) {
-        MoySkladApiProductResponse.ServiceResponse response = new MoySkladApiProductResponse.ServiceResponse();
-        response.setId(id);
-        response.setAccountId(accountId);
-        return response;
-    }
-
-    private static MoySkladApiProductResponse.BundleResponse bundleResponse(UUID id, UUID accountId) {
-        MoySkladApiProductResponse.BundleResponse response = new MoySkladApiProductResponse.BundleResponse();
-        response.setId(id);
-        response.setAccountId(accountId);
-        return response;
+    private static GoodEntity synchronizedGood() {
+        GoodEntity good = new GoodEntity();
+        good.setId(UUID.randomUUID());
+        good.setMoySkladId(UUID.randomUUID());
+        good.setAccountId(UUID.randomUUID());
+        good.setSyncStatus(SyncStatus.SYNCED);
+        return good;
     }
 }
