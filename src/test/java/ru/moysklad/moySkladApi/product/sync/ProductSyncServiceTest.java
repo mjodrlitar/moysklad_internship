@@ -90,7 +90,7 @@ class ProductSyncServiceTest {
     @Test
     void skipsProductThatIsAlreadySynchronized() {
         product.setMoySkladId(UUID.randomUUID());
-        when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.findForUpdate(product.getId())).thenReturn(Optional.of(product));
 
         syncService.sync(message());
 
@@ -99,7 +99,7 @@ class ProductSyncServiceTest {
 
     @Test
     void skipsProductThatNoLongerExists() {
-        when(productRepository.findById(product.getId())).thenReturn(Optional.empty());
+        when(productRepository.findForUpdate(product.getId())).thenReturn(Optional.empty());
 
         syncService.sync(message());
 
@@ -108,7 +108,7 @@ class ProductSyncServiceTest {
 
     @Test
     void rejectsMessageWhoseTypeDoesNotMatchStoredProduct() {
-        when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.findForUpdate(product.getId())).thenReturn(Optional.of(product));
         ProductSyncMessage message =
                 new ProductSyncMessage(UUID.randomUUID(), product.getId(), ProductType.BUNDLE, Instant.now());
 
@@ -137,7 +137,7 @@ class ProductSyncServiceTest {
 
     @Test
     void marksUnsynchronizedProductAsFailed() {
-        when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.findForUpdate(product.getId())).thenReturn(Optional.of(product));
 
         syncService.markFailed(product.getId());
 
@@ -145,7 +145,7 @@ class ProductSyncServiceTest {
     }
 
     private void stubPendingProduct() {
-        when(productRepository.findById(product.getId())).thenReturn(Optional.of(product));
+        when(productRepository.findForUpdate(product.getId())).thenReturn(Optional.of(product));
         when(strategyDispatcher.strategyFor(ProductType.SERVICE)).thenReturn(strategy);
         when(strategy.toMoySkladRequest(product)).thenReturn(
                 new MoySkladApiProductRequest.ServiceRequest("Delivery", null, null, null)
