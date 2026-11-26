@@ -7,8 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
@@ -24,7 +30,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,18 +50,28 @@ import static org.mockito.Mockito.when;
 
 //concurrent deliveries share a db lock, even when handled by different service instances.
 //the first http call waits while another connection checks that the products row is locked
+@Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {
-    "spring.datasource.url=${SYNC_TEST_DB_URL:jdbc:h2:mem:product_sync_concurrency;DB_CLOSE_DELAY=-1}",
-    "spring.datasource.username=${SYNC_TEST_DB_USER:sa}",
-    "spring.datasource.password=${SYNC_TEST_DB_PASSWORD:}",
-    "spring.datasource.driver-class-name=${SYNC_TEST_DB_DRIVER:org.h2.Driver}",
-    "spring.jpa.properties.hibernate.dialect=${SYNC_TEST_DB_DIALECT:org.hibernate.dialect.H2Dialect}",
+    "spring.datasource.driver-class-name=org.postgresql.Driver",
+    "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect",
     "spring.kafka.listener.auto-startup=false",
     "spring.kafka.admin.auto-create=false",
     "app.outbox.relay.enabled=false"
 })
 class ProductSyncConcurrencyTest {
     private static final long TIMEOUT_SECONDS = 10;
+
+    //one isolated postgres for this class, started and removed by testcontainers
+    @Container
+    private static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
 
     @Autowired
     private ProductSyncService syncService;
@@ -118,10 +133,9 @@ class ProductSyncConcurrencyTest {
             DataAccessException lockFailure = assertThrows(DataAccessException.class, () -> jdbcTemplate.queryForObject(
                 "select id from products where id = ? for update nowait", UUID.class, productId
             ));
-            //h2 reports a lock timeout, postgres reports lock_not_available
+            //postgres reports lock_not_available when another transaction holds the row lock
             SQLException sqlFailure = assertInstanceOf(SQLException.class, lockFailure.getCause());
-            assertTrue(Set.of("HYT00", "55P03").contains(sqlFailure.getSQLState()),
-                "Expected a row lock conflict, got SQLState " + sqlFailure.getSQLState());
+            assertEquals("55P03", sqlFailure.getSQLState(), "Expected a row lock conflict");
             finishCreate.countDown();
             for (Future<?> task : tasks) {
                 //get() also rethrows worker failures, so they fail the test
