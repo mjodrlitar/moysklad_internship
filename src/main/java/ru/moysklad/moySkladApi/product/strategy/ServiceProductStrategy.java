@@ -32,6 +32,11 @@ public class ServiceProductStrategy implements ProductStrategy {
         return toMoySkladRequest((ServiceEntity) product);
     }
 
+    @Override
+    public ProductResponse toResponse(ProductEntity product) {
+        return toResponse((ServiceEntity) product);
+    }
+
     private ServiceEntity toEntity(ProductRequest.ServiceRequest request) {
         ServiceEntity entity = new ServiceEntity();
         entity.setName(request.getName());
@@ -49,8 +54,8 @@ public class ServiceProductStrategy implements ProductStrategy {
         );
     }
 
-    private ProductResponse toResponse(ServiceEntity service) {
-        ProductResponse response = new ProductResponse.ServiceResponse(
+    private ProductResponse.ServiceResponse toResponse(ServiceEntity service) {
+        ProductResponse.ServiceResponse response = new ProductResponse.ServiceResponse(
             service.getId(),
             service.getName(),
             service.getDescription(),

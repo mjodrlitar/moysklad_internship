@@ -52,6 +52,11 @@ public class BundleProductStrategy implements ProductStrategy {
         return toMoySkladRequest((BundleEntity) product);
     }
 
+    @Override
+    public ProductResponse toResponse(ProductEntity product) {
+        return toResponse((BundleEntity) product);
+    }
+
     private BundleEntity toEntity(ProductRequest.BundleRequest request) {
         BundleEntity entity = new BundleEntity();
         entity.setName(request.getName());
@@ -100,7 +105,7 @@ public class BundleProductStrategy implements ProductStrategy {
         );
     }
 
-    private ProductResponse toResponse(BundleEntity bundle) {
+    private ProductResponse.BundleResponse toResponse(BundleEntity bundle) {
         List<ProductResponse.BundleComponentResponse> components = bundle.getComponents().stream()
             .map(component -> new ProductResponse.BundleComponentResponse(
                 component.getProduct().getId(),
@@ -108,7 +113,7 @@ public class BundleProductStrategy implements ProductStrategy {
             ))
             .toList();
 
-        ProductResponse response = new ProductResponse.BundleResponse(
+        ProductResponse.BundleResponse response = new ProductResponse.BundleResponse(
             bundle.getId(),
             bundle.getName(),
             bundle.getDescription(),
