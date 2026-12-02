@@ -47,6 +47,19 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  redis:
+    image: redis:8.10.3-alpine
+    #rebuildable cache: no disk persistence
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   app:
     build: .
     image: moysklad-api:latest
@@ -64,6 +77,12 @@ services:
       PGSQL_USER: ${PGSQL_USER}
       PGSQL_PASSWORD: ${PGSQL_PASSWORD}
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      #Redis is an optional cache, so app startup does not depend on its health
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-2s}
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-1s}
+      PRODUCT_CACHE_TTL: ${PRODUCT_CACHE_TTL:-5m}
     ports:
       - "8080:8080"
     restart: unless-stopped
