@@ -7,12 +7,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.ContainerPostProcessor;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
+import org.springframework.util.backoff.FixedBackOff;
 import org.springframework.web.client.HttpClientErrorException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -32,6 +35,15 @@ public class ProductSyncKafkaConfig {
     @Bean
     public NewTopic productSyncDltTopic(@Value("${app.kafka.topics.product-sync-dlt}") String topic) {
         return TopicBuilder.name(topic).partitions(1).replicas(1).build();
+    }
+
+    @Bean
+    public ContainerPostProcessor<String, String, ConcurrentMessageListenerContainer<String, String>>
+        productCacheContainerPostProcessor() {
+        //Cache failures are logged after retries. The product remains available through the database fallback.
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(new FixedBackOff(1_000L, 2L));
+        errorHandler.addNotRetryableExceptions(JacksonException.class, IllegalArgumentException.class);
+        return container -> container.setCommonErrorHandler(errorHandler);
     }
 
     //spring boot picks this bean up for the default listener container factory.

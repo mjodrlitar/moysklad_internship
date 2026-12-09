@@ -7,6 +7,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
@@ -17,6 +18,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import ru.moysklad.moySkladApi.product.outbox.OutboxEventRepository;
 import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.ProductService;
+import ru.moysklad.moySkladApi.product.cache.ProductCacheRepository;
+import ru.moysklad.moySkladApi.product.dto.AlcoholicProductData;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
@@ -36,7 +39,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,6 +77,8 @@ class ProductSyncIntegrationTest {
 
     @MockitoBean
     private ProductClient productClient;
+    @MockitoBean
+    private ProductCacheRepository cache;
 
     @Test
     void savesProductLocallyThenSynchronizesItToMoySkladAsynchronously() {
@@ -91,7 +98,40 @@ class ProductSyncIntegrationTest {
             assertEquals(moySkladId, product.getMoySkladId());
             assertEquals(accountId, product.getAccountId());
         });
+        await().atMost(TIMEOUT).untilAsserted(() -> verify(cache).save(argThat(snapshot ->
+            snapshot instanceof ProductResponse.ServiceResponse
+                && created.getId().equals(snapshot.getId())
+                && "Delivery".equals(snapshot.getName())
+        )));
         await().atMost(TIMEOUT).until(() -> outboxRepository.count() == 0);
+    }
+
+    @Test
+    void retriesCachingAGoodWhenRedisIsTemporarilyUnavailable() {
+        UUID moySkladId = UUID.randomUUID();
+        MoySkladApiProductResponse upstream = new MoySkladApiProductResponse.GoodResponse();
+        upstream.setId(moySkladId);
+        when(productClient.findByExternalCode(eq(ProductType.PRODUCT), any()))
+            .thenReturn(Optional.of(upstream));
+        doThrow(new RedisConnectionFailureException("Redis unavailable"))
+            .doNothing()
+            .when(cache).save(any(ProductResponse.GoodResponse.class));
+
+        ProductResponse created = productService.create(
+            new ProductRequest.GoodRequest("Wine", null, BigDecimal.TEN, 1.0, 0.75,
+                new AlcoholicProductData(true, 401, 12.5, 0.75))
+        );
+
+        await().atMost(TIMEOUT).untilAsserted(() -> verify(cache, times(2)).save(argThat(snapshot ->
+            snapshot instanceof ProductResponse.GoodResponse good
+                && created.getId().equals(good.getId())
+                && Double.valueOf(0.75).equals(good.getVolume())
+        )));
+        await().atMost(TIMEOUT).untilAsserted(() -> {
+            ProductEntity product = productRepository.findById(created.getId()).orElseThrow();
+            assertEquals(SyncStatus.SYNCED, product.getSyncStatus());
+            assertEquals(moySkladId, product.getMoySkladId());
+        });
     }
 
     @Test

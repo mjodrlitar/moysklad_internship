@@ -58,9 +58,8 @@ public class ProductService {
 
         //only the DB lookup and mapping need a transaction (bundle components are lazy).
         //Redis operations run outside it, and a cache hit does not start a transaction.
-        ProductResponse product = readTransaction.execute(status -> productRepository.findById(id)
-            .map(strategyDispatcher::toResponse)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found: " + id)));
+        ProductResponse product = loadSnapshot(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found: " + id));
         if (product.getType() != ProductType.BUNDLE) {
             try {
                 cache.save(product);
@@ -69,6 +68,20 @@ public class ProductService {
             }
         }
         return product;
+    }
+
+    public void warmCache(UUID id, ProductType type) {
+        if (type == ProductType.BUNDLE) {
+            return;
+        }
+        loadSnapshot(id)
+            .filter(product -> product.getType() == type)
+            .ifPresent(cache::save);
+    }
+
+    private Optional<ProductResponse> loadSnapshot(UUID id) {
+        return readTransaction.execute(status -> productRepository.findById(id)
+            .map(strategyDispatcher::toResponse));
     }
 
     //saves the product and, in the same transaction, puts its sync message into the outbox.

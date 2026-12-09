@@ -34,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.lenient;
@@ -63,8 +62,6 @@ class ProductServiceTest {
     void configureReadTransaction() {
         lenient().when(transactionManager.getTransaction(any(TransactionDefinition.class)))
             .thenReturn(new SimpleTransactionStatus());
-        doNothing().when(transactionManager).commit(any());
-        doNothing().when(transactionManager).rollback(any());
     }
 
     @Test
