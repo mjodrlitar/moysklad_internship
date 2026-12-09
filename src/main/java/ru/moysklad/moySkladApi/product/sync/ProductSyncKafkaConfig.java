@@ -33,6 +33,14 @@ public class ProductSyncKafkaConfig {
     }
 
     @Bean
+    public NewTopic productCacheRefreshTopic(
+        @Value("${app.kafka.topics.product-cache-refresh}") String topic,
+        @Value("${app.kafka.topics.partitions:3}") int partitions
+    ) {
+        return TopicBuilder.name(topic).partitions(partitions).replicas(1).build();
+    }
+
+    @Bean
     public NewTopic productSyncDltTopic(@Value("${app.kafka.topics.product-sync-dlt}") String topic) {
         return TopicBuilder.name(topic).partitions(1).replicas(1).build();
     }

@@ -104,12 +104,31 @@ class ProductCacheRepositoryIntegrationTest {
         redisTemplate.persist(key(service.getId()));
         service.setName("Updated service");
         service.setSyncStatus(SyncStatus.SYNCED);
+        service.setMoySkladId(UUID.randomUUID());
 
         cache.save(service);
 
         assertThat(cache.findById(service.getId()).orElseThrow())
             .usingRecursiveComparison().isEqualTo(service);
         assertThat(redisTemplate.getExpire(key(service.getId()))).isBetween(1L, 300L);
+    }
+
+    @Test
+    void latePendingSnapshotDoesNotOverwriteMoySkladId() {
+        ProductResponse.ServiceResponse pending = service();
+        pending.setSyncStatus(SyncStatus.PENDING);
+        ProductResponse.ServiceResponse synced = new ProductResponse.ServiceResponse(
+            pending.getId(), pending.getName(), pending.getDescription(), pending.getPrice()
+        );
+        synced.setSyncStatus(SyncStatus.SYNCED);
+        synced.setMoySkladId(UUID.randomUUID());
+
+        cache.save(pending);
+        cache.save(synced);
+        cache.save(pending);
+
+        assertThat(cache.findById(pending.getId()).orElseThrow())
+            .usingRecursiveComparison().isEqualTo(synced);
     }
 
     @Test
@@ -182,6 +201,6 @@ class ProductCacheRepositoryIntegrationTest {
     }
 
     private static String key(UUID id) {
-        return "products:v1:" + id;
+        return "products:v2:" + id;
     }
 }

@@ -76,6 +76,7 @@ public class GoodProductStrategy implements ProductStrategy {
             toApiAlcoholicData(good.getAlcoholic())
         );
         response.setSyncStatus(good.getSyncStatus());
+        response.setMoySkladId(good.getMoySkladId());
         return response;
     }
 

@@ -121,6 +121,7 @@ public class BundleProductStrategy implements ProductStrategy {
             components
         );
         response.setSyncStatus(bundle.getSyncStatus());
+        response.setMoySkladId(bundle.getMoySkladId());
         return response;
     }
 

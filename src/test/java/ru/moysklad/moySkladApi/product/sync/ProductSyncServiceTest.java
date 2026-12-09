@@ -41,6 +41,8 @@ class ProductSyncServiceTest {
     private ProductStrategy strategy;
     @Mock
     private ProductClient productClient;
+    @Mock
+    private ProductSyncPublisher publisher;
 
     private ProductSyncService syncService;
     private ServiceEntity product;
@@ -48,7 +50,7 @@ class ProductSyncServiceTest {
     @BeforeEach
     void setUp() {
         syncService = new ProductSyncService(
-                productRepository, strategyDispatcher, productClient, mock(PlatformTransactionManager.class)
+                productRepository, strategyDispatcher, productClient, publisher, mock(PlatformTransactionManager.class)
         );
         product = new ServiceEntity();
         product.setId(UUID.randomUUID());
@@ -71,6 +73,7 @@ class ProductSyncServiceTest {
         assertEquals(upstream.getId(), product.getMoySkladId());
         assertEquals(upstream.getAccountId(), product.getAccountId());
         assertEquals(SyncStatus.SYNCED, product.getSyncStatus());
+        verify(publisher).publishCacheRefresh(product.getId(), ProductType.SERVICE);
     }
 
     @Test

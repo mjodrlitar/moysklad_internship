@@ -5,9 +5,8 @@ import ru.moysklad.moySkladApi.product.entity.ProductType;
 import java.time.Instant;
 import java.util.UUID;
 
-//kafka message asking to sync a locally saved product to MoySklad. it's a "thin" event: only a reference
-//to the product, not its data - the consumer reloads the product from the db, so it always sends the current state
-//and the message format doesn't change when a product gets new fields.
+//The sync and cache-refresh topics carry the same product reference.
+//Consumers load the current product state from the database.
 //sent as json, the record key is productId:
 //{"eventId":"6f1c...","productId":"0b7e...","productType":"BUNDLE","occurredAt":"2026-11-11T17:40:12.345Z"}
 public record ProductSyncMessage(

@@ -2,6 +2,7 @@ package ru.moysklad.moySkladApi.product.cache;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
@@ -9,6 +10,7 @@ import ru.moysklad.moySkladApi.product.entity.ProductType;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,7 +19,20 @@ import java.util.UUID;
 //StringRedisTemplate already translates Redis exceptions; JPA exception translation is not needed here.
 @Component
 public class ProductCacheRepository {
-    private static final String KEY_PREFIX = "products:v1:";
+    private static final String KEY_PREFIX = "products:v2:";
+    //A read started before synchronization committed can reach Redis after the refresh.
+    private static final DefaultRedisScript<Long> SAVE_WITHOUT_MOYSKLAD_ID = new DefaultRedisScript<>("""
+        local current = redis.call('GET', KEYS[1])
+        if current then
+            local ok, snapshot = pcall(cjson.decode, current)
+            if ok and type(snapshot) == 'table' and snapshot.id == ARGV[3]
+                and snapshot.type == ARGV[4] and type(snapshot.moySkladId) == 'string' then
+                return 0
+            end
+        end
+        redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+        return 1
+        """, Long.class);
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -36,8 +51,14 @@ public class ProductCacheRepository {
 
     public void save(ProductResponse product) {
         validate(product);
-        //one SET with expiration: a failure cannot leave a new key without a TTL
-        redisTemplate.opsForValue().set(key(product.getId()), objectMapper.writeValueAsString(product), ttl);
+        String key = key(product.getId());
+        String json = objectMapper.writeValueAsString(product);
+        if (product.getMoySkladId() == null) {
+            redisTemplate.execute(SAVE_WITHOUT_MOYSKLAD_ID, List.of(key),
+                json, Long.toString(ttl.toMillis()), product.getId().toString(), product.getType().name());
+            return;
+        }
+        redisTemplate.opsForValue().set(key, json, ttl);
     }
 
     public Optional<ProductResponse> findById(UUID id) {

@@ -62,6 +62,7 @@ public class ServiceProductStrategy implements ProductStrategy {
             service.getPrice()
         );
         response.setSyncStatus(service.getSyncStatus());
+        response.setMoySkladId(service.getMoySkladId());
         return response;
     }
 

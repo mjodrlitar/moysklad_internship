@@ -80,6 +80,8 @@ class ProductSyncConcurrencyTest {
     @Autowired
     private ProductStrategyDispatcher strategyDispatcher;
     @Autowired
+    private ProductSyncPublisher publisher;
+    @Autowired
     private PlatformTransactionManager transactionManager;
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -95,7 +97,7 @@ class ProductSyncConcurrencyTest {
         UUID accountId = UUID.randomUUID();
         ProductSyncMessage message = message(productId);
         ProductSyncService secondService = new ProductSyncService(
-            productRepository, strategyDispatcher, productClient, transactionManager
+            productRepository, strategyDispatcher, productClient, publisher, transactionManager
         );
         CountDownLatch createStarted = new CountDownLatch(1);
         CountDownLatch finishCreate = new CountDownLatch(1);

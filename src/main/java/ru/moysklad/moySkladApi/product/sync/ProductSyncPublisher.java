@@ -12,28 +12,40 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.UUID;
 
-//schedules a product for sync by writing a ProductSyncMessage to the outbox.
+//Writes product sync and cache refresh events to the outbox.
 //nothing goes to kafka here - OutboxRelay does it after the transaction is committed
 @Component
 public class ProductSyncPublisher {
     private final OutboxEventRepository outboxRepository;
     private final ObjectMapper objectMapper;
     private final String topic;
+    private final String cacheRefreshTopic;
 
     public ProductSyncPublisher(
         OutboxEventRepository outboxRepository,
         ObjectMapper objectMapper,
-        @Value("${app.kafka.topics.product-sync}") String topic
+        @Value("${app.kafka.topics.product-sync}") String topic,
+        @Value("${app.kafka.topics.product-cache-refresh}") String cacheRefreshTopic
     ) {
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
         this.topic = topic;
+        this.cacheRefreshTopic = cacheRefreshTopic;
     }
 
     //MANDATORY: has to join the transaction that saves the product, otherwise the product and the message
     //wouldn't be committed together - and that's the whole point of the outbox
     @Transactional(propagation = Propagation.MANDATORY)
     public void publish(UUID productId, ProductType productType) {
+        enqueue(topic, productId, productType);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void publishCacheRefresh(UUID productId, ProductType productType) {
+        enqueue(cacheRefreshTopic, productId, productType);
+    }
+
+    private void enqueue(String topic, UUID productId, ProductType productType) {
         UUID eventId = UUID.randomUUID();
         ProductSyncMessage message = new ProductSyncMessage(eventId, productId, productType, Instant.now());
         outboxRepository.save(OutboxEvent.create(

@@ -18,7 +18,7 @@ public class ProductCacheListener {
 
     @KafkaListener(
         id = "product-cache",
-        topics = "${app.kafka.topics.product-sync}",
+        topics = {"${app.kafka.topics.product-sync}", "${app.kafka.topics.product-cache-refresh}"},
         groupId = "${app.kafka.product-cache.group-id:moysklad-product-cache}",
         containerPostProcessor = "productCacheContainerPostProcessor"
     )

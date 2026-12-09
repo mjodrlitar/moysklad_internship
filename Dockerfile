@@ -1,7 +1,10 @@
-#build stage: compiles the app with the gradle wrapper on jdk 27 (the project's toolchain version)
-FROM eclipse-temurin:27-jdk AS build
+FROM eclipse-temurin:27-jdk AS java-toolchain
+
+#Gradle runs on JDK 26 and uses JDK 27 to compile the application.
+FROM eclipse-temurin:26-jdk AS build
 WORKDIR /workspace
 
+COPY --from=java-toolchain /opt/java/openjdk /opt/jdk-27
 COPY gradlew settings.gradle build.gradle gradle.properties ./
 COPY gradle gradle
 COPY src src
@@ -11,8 +14,8 @@ COPY src src
 #then the fat jar is split into spring boot layers: dependencies change rarely, the app code - often
 RUN --mount=type=cache,target=/root/.gradle \
     chmod +x gradlew \
-    && ./gradlew --no-daemon bootJar -x test \
-    && java -Djarmode=tools -jar "build/libs/$(ls build/libs | grep -v plain)" \
+    && ./gradlew --no-daemon -Porg.gradle.java.installations.paths=/opt/jdk-27 bootJar -x test \
+    && /opt/jdk-27/bin/java -Djarmode=tools -jar "build/libs/$(ls build/libs | grep -v plain)" \
         extract --layers --launcher --destination extracted
 
 #runtime stage: only a jre and the app, no jdk/gradle/sources
