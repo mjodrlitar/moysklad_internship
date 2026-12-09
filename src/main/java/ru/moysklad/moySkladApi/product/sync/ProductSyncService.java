@@ -16,11 +16,9 @@ import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
 import java.util.UUID;
 
 //sends a locally saved product to MoySklad and stores the returned id.
-//kafka and the outbox deliver at-least-once, so it has to be idempotent:
-//- a product that already has a moySkladId is skipped;
-//- the product is sent with externalCode = products.id and MoySklad is searched by it before creating,
-//  so a retry after "created in MoySklad, crashed before saving the id" reuses that entity instead of making a duplicate.
-//the http call runs outside of any db transaction, so a slow MoySklad doesn't hold a connection and locks
+//locks the product until the transaction commits, so concurrent deliveries wait and then see its moySkladId.
+//the http call holds a db connection and the row lock. it cannot be rolled back with the db -
+//externalCode lookup is still needed to recover an upstream product created before a local rollback
 @Service
 public class ProductSyncService {
     private static final Logger log = LoggerFactory.getLogger(ProductSyncService.class);
@@ -44,30 +42,34 @@ public class ProductSyncService {
 
     public void sync(ProductSyncMessage message) {
         validate(message);
-        //short transaction #1: load the product and build the request
-        MoySkladApiProductRequest request = transactionTemplate.execute(status -> prepareRequest(message));
-        if (request == null) {
-            return;
-        }
+        UUID moySkladId = transactionTemplate.execute(status -> {
+            ProductEntity product = productRepository.findForUpdate(message.productId()).orElse(null);
+            MoySkladApiProductRequest request = prepareRequest(message, product);
+            if (request == null) {
+                return null;
+            }
 
-        //no transaction around the http call
-        MoySkladApiProductResponse upstream = productClient
-            .findByExternalCode(message.productType(), request.getExternalCode())
-            .orElseGet(() -> productClient.create(request));
-        if (upstream == null || upstream.getId() == null) {
-            //retryable - most likely a temporary upstream problem
-            throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
-        }
+            MoySkladApiProductResponse upstream = productClient
+                .findByExternalCode(message.productType(), request.getExternalCode())
+                .orElseGet(() -> productClient.create(request));
+            if (upstream == null || upstream.getId() == null) {
+                //retryable - most likely a temporary upstream problem
+                throw new IllegalStateException("MoySklad returned an empty product response or omitted its id");
+            }
 
-        //short transaction #2: save the MoySklad id
-        transactionTemplate.executeWithoutResult(status -> markSynced(message.productId(), upstream));
-        log.info("Product {} ({}) synchronized to MoySklad as {}",
-            message.productId(), message.productType(), upstream.getId());
+            markSynced(product, upstream);
+            return upstream.getId();
+        });
+        if (moySkladId != null) {
+            log.info("Product {} ({}) synchronized to MoySklad as {}",
+                message.productId(), message.productType(), moySkladId);
+        }
     }
 
     //called when the message is given up on (retries are over or the error isn't retryable)
     public void markFailed(UUID productId) {
-        transactionTemplate.executeWithoutResult(status -> productRepository.findById(productId)
+        //use the same lock so a late failure cannot overwrite a successful sync
+        transactionTemplate.executeWithoutResult(status -> productRepository.findForUpdate(productId)
             .filter(product -> product.getMoySkladId() == null)
             .ifPresent(product -> product.setSyncStatus(SyncStatus.FAILED)));
     }
@@ -79,8 +81,7 @@ public class ProductSyncService {
     }
 
     //null means there's nothing to do. must run inside a transaction: bundle components are loaded lazily
-    private MoySkladApiProductRequest prepareRequest(ProductSyncMessage message) {
-        ProductEntity product = productRepository.findById(message.productId()).orElse(null);
+    private MoySkladApiProductRequest prepareRequest(ProductSyncMessage message, ProductEntity product) {
         if (product == null) {
             //the relay sends only committed rows, so the product existed and has been deleted since
             log.warn("Product {} from sync event {} no longer exists, skipping", message.productId(), message.eventId());
@@ -102,17 +103,7 @@ public class ProductSyncService {
         return request;
     }
 
-    private void markSynced(UUID productId, MoySkladApiProductResponse upstream) {
-        ProductEntity product = productRepository.findById(productId).orElse(null);
-        if (product == null) {
-            log.warn("Product {} was deleted while being synchronized; MoySklad entity {} is left orphaned",
-                productId, upstream.getId());
-            return;
-        }
-        //already saved by a parallel duplicate - don't overwrite
-        if (product.getMoySkladId() != null) {
-            return;
-        }
+    private void markSynced(ProductEntity product, MoySkladApiProductResponse upstream) {
         product.setMoySkladId(upstream.getId());
         if (upstream.getAccountId() != null) {
             product.setAccountId(upstream.getAccountId());
