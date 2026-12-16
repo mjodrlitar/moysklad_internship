@@ -33,6 +33,11 @@ public class GoodProductStrategy implements ProductStrategy {
         return toMoySkladRequest((GoodEntity) product);
     }
 
+    @Override
+    public ProductResponse toResponse(ProductEntity product) {
+        return toResponse((GoodEntity) product);
+    }
+
     private GoodEntity toEntity(ProductRequest.GoodRequest request) {
         GoodEntity entity = new GoodEntity();
         entity.setName(request.getName());
@@ -60,8 +65,8 @@ public class GoodProductStrategy implements ProductStrategy {
         );
     }
 
-    private ProductResponse toResponse(GoodEntity good) {
-        ProductResponse response = new ProductResponse.GoodResponse(
+    private ProductResponse.GoodResponse toResponse(GoodEntity good) {
+        ProductResponse.GoodResponse response = new ProductResponse.GoodResponse(
             good.getId(),
             good.getName(),
             good.getDescription(),
@@ -71,6 +76,7 @@ public class GoodProductStrategy implements ProductStrategy {
             toApiAlcoholicData(good.getAlcoholic())
         );
         response.setSyncStatus(good.getSyncStatus());
+        response.setMoySkladId(good.getMoySkladId());
         return response;
     }
 

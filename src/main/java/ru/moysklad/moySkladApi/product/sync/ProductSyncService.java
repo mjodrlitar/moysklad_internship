@@ -9,6 +9,7 @@ import ru.moysklad.moySkladApi.product.ProductClient;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductRequest;
 import ru.moysklad.moySkladApi.product.dto.MoySkladApiProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductEntity;
+import ru.moysklad.moySkladApi.product.entity.ProductType;
 import ru.moysklad.moySkladApi.product.entity.SyncStatus;
 import ru.moysklad.moySkladApi.product.repo.CommonProductRepository;
 import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
@@ -26,17 +27,20 @@ public class ProductSyncService {
     private final CommonProductRepository productRepository;
     private final ProductStrategyDispatcher strategyDispatcher;
     private final ProductClient productClient;
+    private final ProductSyncPublisher publisher;
     private final TransactionTemplate transactionTemplate;
 
     public ProductSyncService(
         CommonProductRepository productRepository,
         ProductStrategyDispatcher strategyDispatcher,
         ProductClient productClient,
+        ProductSyncPublisher publisher,
         PlatformTransactionManager transactionManager
     ) {
         this.productRepository = productRepository;
         this.strategyDispatcher = strategyDispatcher;
         this.productClient = productClient;
+        this.publisher = publisher;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -58,6 +62,9 @@ public class ProductSyncService {
             }
 
             markSynced(product, upstream);
+            if (product.getType() != ProductType.BUNDLE) {
+                publisher.publishCacheRefresh(product.getId(), product.getType());
+            }
             return upstream.getId();
         });
         if (moySkladId != null) {

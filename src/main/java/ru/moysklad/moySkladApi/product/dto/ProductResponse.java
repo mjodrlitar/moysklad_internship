@@ -29,6 +29,7 @@ import java.util.UUID;
 })
 public abstract class ProductResponse {
     protected UUID id;
+    protected UUID moySkladId;
     protected String name;
     protected ProductType type;
     protected String description;

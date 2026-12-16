@@ -3,6 +3,7 @@ package ru.moysklad.moySkladApi.product.strategy;
 import org.springframework.stereotype.Component;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
+import ru.moysklad.moySkladApi.product.entity.ProductEntity;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
 
 import java.util.EnumMap;
@@ -31,6 +32,10 @@ public class ProductStrategyDispatcher {
 
     public ProductResponse apply(ProductRequest request) {
         return strategyFor(request.getType()).create(request);
+    }
+
+    public ProductResponse toResponse(ProductEntity entity) {
+        return strategyFor(entity.getType()).toResponse(entity);
     }
 
     public ProductStrategy strategyFor(ProductType type) {

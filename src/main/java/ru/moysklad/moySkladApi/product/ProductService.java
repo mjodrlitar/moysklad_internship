@@ -1,21 +1,87 @@
 package ru.moysklad.moySkladApi.product;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.Assert;
+import org.springframework.web.server.ResponseStatusException;
+import ru.moysklad.moySkladApi.product.cache.ProductCacheRepository;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import ru.moysklad.moySkladApi.product.entity.ProductType;
+import ru.moysklad.moySkladApi.product.repo.CommonProductRepository;
 import ru.moysklad.moySkladApi.product.strategy.ProductStrategyDispatcher;
 import ru.moysklad.moySkladApi.product.sync.ProductSyncPublisher;
 
+import java.util.Optional;
+import java.util.UUID;
+
 @Service
 public class ProductService {
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
     private final ProductStrategyDispatcher strategyDispatcher;
     private final ProductSyncPublisher syncPublisher;
+    private final ProductCacheRepository cache;
+    private final CommonProductRepository productRepository;
+    private final TransactionTemplate readTransaction;
 
-    public ProductService(ProductStrategyDispatcher strategyDispatcher, ProductSyncPublisher syncPublisher) {
+    public ProductService(
+        ProductStrategyDispatcher strategyDispatcher,
+        ProductSyncPublisher syncPublisher,
+        ProductCacheRepository cache,
+        CommonProductRepository productRepository,
+        PlatformTransactionManager transactionManager
+    ) {
         this.strategyDispatcher = strategyDispatcher;
         this.syncPublisher = syncPublisher;
+        this.cache = cache;
+        this.productRepository = productRepository;
+        this.readTransaction = new TransactionTemplate(transactionManager);
+        this.readTransaction.setReadOnly(true);
+    }
+
+    public ProductResponse findById(UUID id) {
+        Assert.notNull(id, "Product id must not be null");
+        try {
+            Optional<ProductResponse> cached = cache.findById(id);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        } catch (RuntimeException e) {
+            //connection errors and invalid JSON/snapshots must not hide a product stored in the DB
+            log.warn("Could not read product {} from Redis; loading from the database", id, e);
+        }
+
+        //only the DB lookup and mapping need a transaction (bundle components are lazy).
+        //Redis operations run outside it, and a cache hit does not start a transaction.
+        ProductResponse product = loadSnapshot(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found: " + id));
+        if (product.getType() != ProductType.BUNDLE) {
+            try {
+                cache.save(product);
+            } catch (RuntimeException e) {
+                log.warn("Could not cache product {}; returning the database snapshot", id, e);
+            }
+        }
+        return product;
+    }
+
+    public void warmCache(UUID id, ProductType type) {
+        if (type == ProductType.BUNDLE) {
+            return;
+        }
+        loadSnapshot(id)
+            .filter(product -> product.getType() == type)
+            .ifPresent(cache::save);
+    }
+
+    private Optional<ProductResponse> loadSnapshot(UUID id) {
+        return readTransaction.execute(status -> productRepository.findById(id)
+            .map(strategyDispatcher::toResponse));
     }
 
     //saves the product and, in the same transaction, puts its sync message into the outbox.

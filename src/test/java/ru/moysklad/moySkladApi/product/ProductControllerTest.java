@@ -5,8 +5,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 import ru.moysklad.moySkladApi.product.dto.ProductRequest;
 import ru.moysklad.moySkladApi.product.dto.ProductResponse;
 import tools.jackson.databind.ObjectMapper;
@@ -16,8 +18,10 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,6 +35,35 @@ class ProductControllerTest {
 
     @MockitoBean
     private ProductService productService;
+
+    @Test
+    void getReturnsProductByLocalId() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(productService.findById(id)).thenReturn(
+            new ProductResponse.ServiceResponse(id, "Delivery", null, BigDecimal.TEN));
+
+        mockMvc.perform(get("/api/products/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id.toString()))
+            .andExpect(jsonPath("$.name").value("Delivery"))
+            .andExpect(jsonPath("$.type").value("SERVICE"));
+    }
+
+    @Test
+    void getReturnsNotFoundForUnknownId() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(productService.findById(id)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        mockMvc.perform(get("/api/products/{id}", id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getRejectsInvalidUuid() throws Exception {
+        mockMvc.perform(get("/api/products/not-a-uuid"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.title").value("Bad Request"));
+        verifyNoInteractions(productService);
+    }
 
     @Test
     void createReturnsCreatedProduct() throws Exception {
